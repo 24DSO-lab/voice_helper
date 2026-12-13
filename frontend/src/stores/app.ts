@@ -23,9 +23,10 @@ export interface AudioStatus {
 }
 
 export interface LLMStatus {
-  state: "unconfigured" | "configured" | "invalid" | string;
+  state: "unconfigured" | "disabled" | "enabled" | "generating" | "error" | "invalid" | string;
   provider: string;
   model?: string;
+  enabled: boolean;
   transmissionEnabled: boolean;
   error?: string;
 }
@@ -50,6 +51,11 @@ export interface QuestionEvent {
   source: "system" | string;
   text: string;
   reason: string;
+}
+
+export interface LLMHintEvent {
+  question: string;
+  text: string;
 }
 
 
@@ -129,13 +135,16 @@ export const useAppStore = defineStore("app", () => {
   const isStoppingAudio = ref(false);
   const audioError = ref("");
   const llmStatus = ref<LLMStatus>({
-    state: "unconfigured", provider: "OpenAI-compatible", transmissionEnabled: false,
+    state: "unconfigured", provider: "OpenAI-compatible", enabled: false, transmissionEnabled: false,
   });
   const transcriptionStatus = ref<TranscriptionStatus>({
     state: "stopped", provider: "Deepgram Nova-3", source: "system",
   });
   const transcript = ref<TranscriptEvent[]>([]);
   const detectedQuestions = ref<QuestionEvent[]>([]);
+  const llmHints = ref<LLMHintEvent[]>([]);
+  const isTogglingLLM = ref(false);
+  const llmError = ref("");
   const isStartingTranscription = ref(false);
   const isStoppingTranscription = ref(false);
   const transcriptionError = ref("");
@@ -186,11 +195,41 @@ export const useAppStore = defineStore("app", () => {
   async function refreshLLMStatus(): Promise<void> {
     try {
       llmStatus.value = await AppService.GetLLMStatus() as unknown as LLMStatus;
+      llmError.value = llmStatus.value.error ?? "";
     } catch (error) {
       llmStatus.value = {
-        state: "invalid", provider: "OpenAI-compatible", transmissionEnabled: false,
+        state: "invalid", provider: "OpenAI-compatible", enabled: false, transmissionEnabled: false,
         error: error instanceof Error ? error.message : "Не удалось получить конфигурацию LLM",
       };
+    }
+  }
+
+  function updateLLMStatus(status: LLMStatus): void {
+    llmStatus.value = status;
+    llmError.value = status.error ?? "";
+  }
+
+  function addLLMHint(hint: LLMHintEvent): void {
+    if (!hint.text.trim()) return;
+    llmHints.value.unshift(hint);
+    if (llmHints.value.length > 30) llmHints.value.pop();
+  }
+
+  async function setLLMGenerationEnabled(enabled: boolean): Promise<void> {
+    isTogglingLLM.value = true;
+    llmError.value = "";
+    try {
+      if (enabled) {
+        await AppService.EnableLLMGeneration();
+      } else {
+        await AppService.DisableLLMGeneration();
+      }
+      await refreshLLMStatus();
+    } catch (error) {
+      llmError.value = error instanceof Error ? error.message : "Не удалось изменить состояние LLM";
+      await refreshLLMStatus();
+    } finally {
+      isTogglingLLM.value = false;
     }
   }
 
@@ -287,6 +326,9 @@ export const useAppStore = defineStore("app", () => {
     llmStatus,
     transcript,
     detectedQuestions,
+    llmHints,
+    isTogglingLLM,
+    llmError,
     isStartingTranscription,
     isStoppingTranscription,
     transcriptionError,
@@ -297,6 +339,9 @@ export const useAppStore = defineStore("app", () => {
     stopAudioCapture,
     refreshTranscriptionStatus,
     refreshLLMStatus,
+    updateLLMStatus,
+    addLLMHint,
+    setLLMGenerationEnabled,
     updateTranscriptionStatus,
     addTranscriptEvent,
     addDetectedQuestion,
