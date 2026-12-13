@@ -56,3 +56,8 @@ The engine currently has no STT consumer. Each source queue is bounded to 64 PCM
 Record Windows version, audio device model/connection, build commit, test start/end time, observations at each checkpoint, and memory/CPU values. Attach screenshots at start, 30 minutes, and 60 minutes. Do not attach recordings or sensitive conversation content.
 
 A failed criterion should be recorded with the timestamp, stream state, error text, frame counters, and relevant process metrics. Do not mark the soak test complete until the evidence has been reviewed.
+
+
+## Result (reported 2026-12-13)
+
+The user reported that the 60-minute run completed normally ("все норм") with no issues observed. The test is recorded as passed at a qualitative level. Detailed checkpoint readings, screenshots, exact process memory/CPU values, Windows build, device model, and tested commit SHA were not supplied; no numeric performance or memory-stability claim is made. Application shutdown while capture is active remains a separate outstanding check.
