@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/24dso-lab/voice_helper/internal/audio"
 	"github.com/24dso-lab/voice_helper/internal/llm"
+	"github.com/24dso-lab/voice_helper/internal/profile"
+	"github.com/24dso-lab/voice_helper/internal/storage"
 )
 
 func TestAppServiceGetRuntimeStatus(t *testing.T) {
@@ -176,5 +179,43 @@ func TestEnableLLMGenerationRequiresConfiguredProvider(t *testing.T) {
 	service := newLLMTestService(nil)
 	if err := service.EnableLLMGeneration(); err == nil {
 		t.Fatal("EnableLLMGeneration() error = nil, want configuration error")
+	}
+}
+
+func TestAppServiceCandidateProfileCRUD(t *testing.T) {
+	db, err := storage.OpenSQLite(filepath.Join(t.TempDir(), "profile.db"))
+	if err != nil {
+		t.Fatalf("open profile database: %v", err)
+	}
+	defer db.Close()
+
+	store, err := profile.NewSQLiteStore(db)
+	if err != nil {
+		t.Fatalf("create profile store: %v", err)
+	}
+	service := &AppService{profileDB: db, profileStore: store}
+	want := CandidateProfile{
+		ResumeText: "Go, PostgreSQL, разработка API",
+		VacancyText: "Backend-разработчик",
+	}
+	if err := service.SaveCandidateProfile(want); err != nil {
+		t.Fatalf("save candidate profile: %v", err)
+	}
+	got, err := service.GetCandidateProfile()
+	if err != nil {
+		t.Fatalf("get candidate profile: %v", err)
+	}
+	if got.ResumeText != want.ResumeText || got.VacancyText != want.VacancyText {
+		t.Fatalf("unexpected candidate profile: %+v", got)
+	}
+	if err := service.ClearCandidateProfile(); err != nil {
+		t.Fatalf("clear candidate profile: %v", err)
+	}
+	got, err = service.GetCandidateProfile()
+	if err != nil {
+		t.Fatalf("get cleared candidate profile: %v", err)
+	}
+	if got.ResumeText != "" || got.VacancyText != "" {
+		t.Fatalf("candidate profile should be empty after clear: %+v", got)
 	}
 }

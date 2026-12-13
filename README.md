@@ -16,9 +16,13 @@ The candidate remains in control of what to say.
 - Explicit STT start/stop controls and live interim/final transcript display; microphone PCM remains local.
 - Wails lifecycle integration, separate signal meters, and provider/transmission status events.
 
-A deterministic Russian-only potential-question detector assembles finalized Deepgram segments and highlights likely interview prompts separately from the transcript. English-only utterances are ignored. It ignores interim hypotheses and does not claim to identify the speaker. Audio is not written to disk. System audio is sent to Deepgram only after the user explicitly enables transcription; microphone audio is never sent. Configure the Deepgram provider key in the Go process environment as `DEEPGRAM_API_KEY` before launching the application. Do not put the key in frontend configuration or commit it to the repository.
+A deterministic Russian-only potential-question detector assembles finalized Deepgram segments and highlights likely interview prompts separately from the transcript. English-only utterances are ignored. It ignores interim hypotheses and does not claim to identify the speaker. Audio is not written to disk. System audio is sent to Deepgram only after the user explicitly enables transcription; microphone audio is never sent. Configure the Deepgram provider key in the Go process environment as `DEEPGRAM_API_KEY` before launching the application. The current Deepgram adapter uses Nova-3 with Russian language settings configured in Go; there is no separate STT LLM. Do not put the key in frontend configuration or commit it to the repository.
 
-When an OpenAI-compatible provider is configured, LLM hints can be enabled separately with an explicit UI action. Only the text of a detected potential question is sent to the configured provider; raw audio, microphone audio, the full transcript, profile data, and conversation history are not sent. Requests are limited to one every three seconds; when a newer question is eligible to be sent, it cancels an older in-flight generation. Hints are short Russian suggestions and must not invent candidate experience. Disabling LLM hints (or stopping transcription) cancels active generation.
+When an OpenAI-compatible provider is configured, LLM hints can be enabled separately with an explicit UI action. When enabled, the detected question and bounded resume/vacancy text (if a profile has been saved) are sent to the configured provider. Raw audio, microphone audio, and the full transcript are never sent. Requests are limited to one every three seconds; when a newer question is eligible to be sent, it cancels an older in-flight generation. Hints are short Russian suggestions and must not invent candidate experience. Disabling LLM hints (or stopping transcription) cancels active generation.
+
+## Candidate profile
+
+The profile editor stores one resume and one target vacancy as text in `%LOCALAPPDATA%\Voice Helper\profile.db` using SQLite. Text can be pasted or imported from plain-text `.txt` files (maximum 100 KB per field). PDF and DOCX extraction are not supported yet. The local database is not encrypted by the application; access is governed by the current Windows user account. The profile is not sent to any provider while LLM hints are disabled. When hints are enabled, up to 6,000 runes of resume text and 4,000 runes of vacancy text may be included with a detected question. The profile can be cleared from the UI.
 
 The OpenAI-compatible LLM provider can be configured through Go process environment variables:
 - `LLM_BASE_URL` and `LLM_MODEL` are required together to mark the provider configured.
@@ -30,6 +34,8 @@ The OpenAI-compatible LLM provider can be configured through Go process environm
 Example PowerShell setup for the current process (replace placeholders; do not commit real credentials):
 
 ```powershell
+$env:DEEPGRAM_API_KEY = "your-deepgram-api-key"
+
 $env:LLM_BASE_URL = "https://your-provider.example/v1"
 $env:LLM_MODEL = "your-model"
 $env:LLM_API_KEY = "your-api-key"
@@ -37,7 +43,7 @@ $env:LLM_TIMEOUT = "30s"
 $env:LLM_MAX_TOKENS = "256"
 ```
 
-The application displays provider/model status and provides an explicit enable/disable control for LLM hints. While disabled, no interview text is sent. When enabled, only detected question text is transmitted; the API key remains in Go and is never exposed to frontend bindings. The WASAPI v0.1.1 dependency remains an evaluation candidate pending further review and integrated physical soak testing.
+The application displays provider/model status and provides an explicit enable/disable control for LLM hints. While disabled, no interview text or profile data is sent. When enabled, the detected question and bounded saved profile context are transmitted; the API key remains in Go and is never exposed to frontend bindings. The WASAPI v0.1.1 dependency remains an evaluation candidate pending further review and integrated physical soak testing.
 
 ## Requirements
 
