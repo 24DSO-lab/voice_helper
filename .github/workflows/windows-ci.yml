@@ -1,17 +1,14 @@
 name: Windows CI
 
 on:
-  push:
-    branches:
-      - main
-      - "feat/**"
-      - spike/**
   pull_request:
     branches:
       - main
-      - "feat/**"
-      - spike/**
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -28,12 +25,25 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: '1.27.5'
-          cache: false
+          cache: true
+          cache-dependency-path: go.mod
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '26.13.1'
+
+      - name: Cache npm packages
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/npm-cache
+          key: ${{ runner.os }}-npm-${{ hashFiles('frontend/package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-
+
+      - name: Configure npm cache directory
+        working-directory: frontend
+        run: npm config set cache "${{ runner.temp }}/npm-cache" --global
 
       - name: Resolve Go dependencies
         run: go mod tidy

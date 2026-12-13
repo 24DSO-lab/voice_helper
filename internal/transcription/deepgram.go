@@ -16,7 +16,7 @@ import (
 const (
 	deepgramDefaultEndpoint = "wss://api.deepgram.com/v1/listen"
 	deepgramModel           = "nova-3"
-	deepgramLanguage        = "multi"
+	deepgramLanguage        = "ru"
 	deepgramSampleRate      = 16000
 )
 

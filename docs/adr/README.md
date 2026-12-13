@@ -46,7 +46,10 @@ Status describes the current state of the decision and its implementation. Use t
 | [0004](0004-wasapi-audio-capture-architecture.md) | Capture system audio and microphone as independent Go-managed streams | In Progress |
 | [0005](0005-go-audio-engine-lifecycle.md) | Introduce a Go-owned Audio Engine with bounded source-specific PCM delivery | In Progress |
 | [0006](0006-go-streaming-transcription-pipeline.md) | Add a Go-owned streaming transcription pipeline | In Progress |
-| [0007](0007-deepgram-nova3-multilingual.md) | Select Deepgram Nova-3 Multilingual for the first streaming STT adapter | Accepted |
+| [0007](0007-deepgram-nova3-multilingual.md) | Select Deepgram Nova-3 Multilingual for the first streaming STT adapter | Accepted (stream topology narrowed by ADR-0008) |
+| [0008](0008-system-audio-only-stt.md) | Transcribe system audio only in the MVP; keep microphone audio local | In Progress |
+| [0009](0009-potential-question-detection.md) | Detect potential questions from finalized system-audio utterances | In Progress |
+| [0010](0010-openai-compatible-llm-api.md) | Use an OpenAI-compatible Chat Completions API for interchangeable LLM providers | In Progress |
 
 ## ADR template
 

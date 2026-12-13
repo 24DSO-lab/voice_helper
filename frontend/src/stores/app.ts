@@ -22,6 +22,36 @@ export interface AudioStatus {
   microphone: AudioStreamStatus;
 }
 
+export interface LLMStatus {
+  state: "unconfigured" | "configured" | "invalid" | string;
+  provider: string;
+  model?: string;
+  transmissionEnabled: boolean;
+  error?: string;
+}
+
+export interface TranscriptionStatus {
+  state: "stopped" | "connecting" | "active" | "stopping" | "failed" | string;
+  provider: string;
+  source: "system" | string;
+  error?: string;
+}
+
+export interface TranscriptEvent {
+  source: "system" | string;
+  text: string;
+  isFinal: boolean;
+  speechFinal: boolean;
+  start: number;
+  duration: number;
+}
+
+export interface QuestionEvent {
+  source: "system" | string;
+  text: string;
+  reason: string;
+}
+
 
 interface BackendAudioStreamStatus {
   Source: string;
@@ -98,6 +128,17 @@ export const useAppStore = defineStore("app", () => {
   const isStartingAudio = ref(false);
   const isStoppingAudio = ref(false);
   const audioError = ref("");
+  const llmStatus = ref<LLMStatus>({
+    state: "unconfigured", provider: "OpenAI-compatible", transmissionEnabled: false,
+  });
+  const transcriptionStatus = ref<TranscriptionStatus>({
+    state: "stopped", provider: "Deepgram Nova-3", source: "system",
+  });
+  const transcript = ref<TranscriptEvent[]>([]);
+  const detectedQuestions = ref<QuestionEvent[]>([]);
+  const isStartingTranscription = ref(false);
+  const isStoppingTranscription = ref(false);
+  const transcriptionError = ref("");
 
   async function checkBackend(): Promise<void> {
     isChecking.value = true;
@@ -130,6 +171,78 @@ export const useAppStore = defineStore("app", () => {
     audioStatus.value = status;
     if (status.running) {
       audioError.value = "";
+    }
+  }
+
+  async function refreshTranscriptionStatus(): Promise<void> {
+    try {
+      transcriptionStatus.value = await AppService.GetTranscriptionStatus() as unknown as TranscriptionStatus;
+      transcriptionError.value = transcriptionStatus.value.error ?? "";
+    } catch (error) {
+      transcriptionError.value = error instanceof Error ? error.message : "Не удалось получить состояние транскрипции";
+    }
+  }
+
+  async function refreshLLMStatus(): Promise<void> {
+    try {
+      llmStatus.value = await AppService.GetLLMStatus() as unknown as LLMStatus;
+    } catch (error) {
+      llmStatus.value = {
+        state: "invalid", provider: "OpenAI-compatible", transmissionEnabled: false,
+        error: error instanceof Error ? error.message : "Не удалось получить конфигурацию LLM",
+      };
+    }
+  }
+
+  function updateTranscriptionStatus(status: TranscriptionStatus): void {
+    transcriptionStatus.value = status;
+    transcriptionError.value = status.error ?? "";
+  }
+
+  function addTranscriptEvent(event: TranscriptEvent): void {
+    if (!event.text.trim()) return;
+    if (transcript.value.length > 0) {
+      const last = transcript.value[transcript.value.length - 1];
+      if (!last.isFinal && last.source === event.source) {
+        transcript.value[transcript.value.length - 1] = event;
+        return;
+      }
+    }
+    transcript.value.push(event);
+    if (transcript.value.length > 200) transcript.value.shift();
+  }
+
+  function addDetectedQuestion(question: QuestionEvent): void {
+    if (!question.text.trim()) return;
+    const last = detectedQuestions.value[detectedQuestions.value.length - 1];
+    if (last?.text === question.text) return;
+    detectedQuestions.value.unshift(question);
+    if (detectedQuestions.value.length > 50) detectedQuestions.value.pop();
+  }
+
+  async function startTranscription(): Promise<void> {
+    isStartingTranscription.value = true;
+    transcriptionError.value = "";
+    try {
+      await AppService.StartTranscription();
+      await refreshTranscriptionStatus();
+    } catch (error) {
+      transcriptionError.value = error instanceof Error ? error.message : "Не удалось запустить транскрипцию";
+      await refreshTranscriptionStatus();
+    } finally {
+      isStartingTranscription.value = false;
+    }
+  }
+
+  async function stopTranscription(): Promise<void> {
+    isStoppingTranscription.value = true;
+    try {
+      await AppService.StopTranscription();
+      await refreshTranscriptionStatus();
+    } catch (error) {
+      transcriptionError.value = error instanceof Error ? error.message : "Не удалось остановить транскрипцию";
+    } finally {
+      isStoppingTranscription.value = false;
     }
   }
 
@@ -170,10 +283,24 @@ export const useAppStore = defineStore("app", () => {
     isStartingAudio,
     isStoppingAudio,
     audioError,
+    transcriptionStatus,
+    llmStatus,
+    transcript,
+    detectedQuestions,
+    isStartingTranscription,
+    isStoppingTranscription,
+    transcriptionError,
     checkBackend,
     refreshAudioStatus,
     updateAudioStatus,
     startAudioCapture,
     stopAudioCapture,
+    refreshTranscriptionStatus,
+    refreshLLMStatus,
+    updateTranscriptionStatus,
+    addTranscriptEvent,
+    addDetectedQuestion,
+    startTranscription,
+    stopTranscription,
   };
 });

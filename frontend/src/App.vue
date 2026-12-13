@@ -2,7 +2,14 @@
 import { onMounted, onUnmounted } from "vue";
 import { storeToRefs } from "pinia";
 import { Events } from "@wailsio/runtime";
-import { useAppStore, type AudioStatus, type AudioStreamStatus } from "./stores/app";
+import {
+  useAppStore,
+  type AudioStatus,
+  type AudioStreamStatus,
+  type TranscriptEvent,
+  type QuestionEvent,
+  type TranscriptionStatus,
+} from "./stores/app";
 
 const appStore = useAppStore();
 const {
@@ -13,10 +20,19 @@ const {
   isStartingAudio,
   isStoppingAudio,
   audioError,
+  transcriptionStatus,
+  llmStatus,
+  transcript,
+  detectedQuestions,
+  isStartingTranscription,
+  isStoppingTranscription,
+  transcriptionError,
 } = storeToRefs(appStore);
 const stateLabels: Record<string, string> = {
   stopped: "Остановлен",
   starting: "Запуск",
+  connecting: "Подключение",
+  stopping: "Остановка",
   active: "Работает",
   reconnecting: "Переподключение",
   failed: "Ошибка",
@@ -31,6 +47,8 @@ function stateClass(state: string): string {
     case "active":
       return "bg-emerald-400/10 text-emerald-300";
     case "starting":
+    case "connecting":
+    case "stopping":
     case "reconnecting":
       return "bg-amber-400/10 text-amber-300";
     case "failed":
@@ -52,11 +70,28 @@ function streamDetails(stream: AudioStreamStatus): string {
 let stopListening: (() => void) | undefined;
 
 onMounted(() => {
-  stopListening = Events.On("audio:status", (event) => {
+  const stopAudioListening = Events.On("audio:status", (event) => {
     appStore.updateAudioStatus(event.data as AudioStatus);
   });
+  const stopTranscriptionStatusListening = Events.On("transcription:status", (event) => {
+    appStore.updateTranscriptionStatus(event.data as TranscriptionStatus);
+  });
+  const stopTranscriptListening = Events.On("transcription:result", (event) => {
+    appStore.addTranscriptEvent(event.data as TranscriptEvent);
+  });
+  const stopQuestionListening = Events.On("question:detected", (event) => {
+    appStore.addDetectedQuestion(event.data as QuestionEvent);
+  });
+  stopListening = () => {
+    stopAudioListening();
+    stopTranscriptionStatusListening();
+    stopTranscriptListening();
+    stopQuestionListening();
+  };
   void appStore.checkBackend();
   void appStore.refreshAudioStatus();
+  void appStore.refreshTranscriptionStatus();
+  void appStore.refreshLLMStatus();
 });
 
 onUnmounted(() => {
@@ -98,8 +133,8 @@ onUnmounted(() => {
         Помощник собеседования
       </h1>
       <p class="mt-4 max-w-2xl text-sm leading-6 text-slate-400 sm:text-base">
-        Локальный захват системного звука и микрофона. Потоки обрабатываются отдельно,
-        а интерфейс получает только состояние и уровни сигнала.
+        Go захватывает системный звук и микрофон раздельно. PCM остаётся внутри backend;
+        интерфейс показывает уровни сигнала и распознанную речь.
       </p>
     </section>
 
@@ -133,12 +168,38 @@ onUnmounted(() => {
 
       <p class="mt-5 text-xs leading-5 text-slate-500">
         Захват системного звука и микрофона запускается только по нажатию кнопки.
-        Эта версия не записывает аудио на диск и не отправляет его внешним сервисам.
+        Аудио не сохраняется на диск. При включении транскрипции системный звук передаётся Deepgram; микрофон остаётся локальным и не отправляется.
       </p>
 
       <p v-if="audioError" class="mt-3 rounded-lg border border-rose-400/20 bg-rose-400/10 px-3 py-2 text-xs text-rose-300" role="alert">
         {{ audioError }}
       </p>
+    </section>
+
+    <section class="mt-4 rounded-2xl border border-white/10 bg-slate-900/60 p-5" aria-label="Конфигурация языковой модели">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-100">Языковая модель (LLM)</h2>
+          <p class="mt-1 text-xs text-slate-500">Настройка через переменные окружения Go</p>
+        </div>
+        <span
+          class="rounded-full px-2.5 py-1 text-[11px]"
+          :class="llmStatus.state === 'configured' ? 'bg-emerald-400/10 text-emerald-300' : llmStatus.state === 'invalid' ? 'bg-rose-400/10 text-rose-300' : 'bg-slate-800 text-slate-400'"
+          role="status"
+          aria-live="polite"
+        >
+          {{ llmStatus.state === "configured" ? "Настроена" : llmStatus.state === "invalid" ? "Ошибка конфигурации" : "Не настроена" }}
+        </span>
+      </div>
+      <div class="mt-3 grid gap-2 text-xs text-slate-400 sm:grid-cols-2">
+        <p>Провайдер: <span class="text-slate-200">{{ llmStatus.provider }}</span></p>
+        <p>Модель: <span class="text-slate-200">{{ llmStatus.model || "не выбрана" }}</span></p>
+      </div>
+      <p class="mt-3 text-xs leading-5 text-slate-500">
+        Передача вопросов и контекста в LLM пока выключена. Настройка провайдера сама по себе не отправляет данные.
+        API-ключ остаётся в Go backend и не передаётся интерфейсу.
+      </p>
+      <p v-if="llmStatus.error" class="mt-3 text-xs text-rose-300" role="alert">{{ llmStatus.error }}</p>
     </section>
 
     <section class="mt-4 grid gap-4 md:grid-cols-2" aria-label="Состояние аудиопотоков">
@@ -195,20 +256,80 @@ onUnmounted(() => {
 
     <section class="mt-4 grid flex-1 gap-4 lg:grid-cols-2">
       <article class="min-h-56 rounded-2xl border border-white/10 bg-slate-900/50 p-5">
-        <h2 class="text-sm font-semibold text-slate-100">Транскрипция</h2>
-        <div class="mt-8 grid min-h-28 place-items-center rounded-xl border border-dashed border-white/10 px-4 text-center">
-          <p class="max-w-xs text-sm leading-6 text-slate-500">
-            Следующий этап — подключение потокового STT к отдельным PCM-каналам Go.
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-semibold text-slate-100">Транскрипция</h2>
+            <p class="mt-1 text-xs text-slate-500">Deepgram Nova-3 · только системный звук</p>
+          </div>
+          <span
+            class="rounded-full px-2.5 py-1 text-[11px]"
+            :class="stateClass(transcriptionStatus.state)"
+            role="status"
+            aria-live="polite"
+          >
+            {{ stateLabel(transcriptionStatus.state) }}
+          </span>
+        </div>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <button
+            type="button"
+            class="rounded-lg bg-blue-500 px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-400 disabled:cursor-not-allowed disabled:opacity-40"
+            :disabled="!audioStatus.running || audioStatus.system.state !== 'active' || transcriptionStatus.state === 'connecting' || transcriptionStatus.state === 'active' || isStartingTranscription || isStoppingTranscription"
+            @click="appStore.startTranscription()"
+          >
+            {{ isStartingTranscription ? "Подключение..." : "Включить транскрипцию" }}
+          </button>
+          <button
+            type="button"
+            class="rounded-lg border border-white/15 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+            :disabled="transcriptionStatus.state !== 'active' && transcriptionStatus.state !== 'connecting' || isStartingTranscription || isStoppingTranscription"
+            @click="appStore.stopTranscription()"
+          >
+            {{ isStoppingTranscription ? "Остановка..." : "Отключить" }}
+          </button>
+        </div>
+        <p class="mt-3 text-xs leading-5 text-slate-500">
+          При активном STT системный звук передаётся Deepgram по защищённому соединению. Микрофон не передаётся.
+        </p>
+        <p v-if="transcriptionError" class="mt-3 text-xs text-rose-300" role="alert">{{ transcriptionError }}</p>
+        <div class="mt-4 max-h-56 space-y-3 overflow-y-auto rounded-xl border border-white/10 p-3">
+          <p v-if="transcript.length === 0" class="py-5 text-center text-xs text-slate-500">
+            Здесь появится распознанная речь интервьюера.
+          </p>
+          <p
+            v-for="(item, index) in transcript"
+            :key="index"
+            class="text-sm leading-6"
+            :class="item.isFinal ? 'text-slate-200' : 'text-slate-400 italic'"
+          >
+            {{ item.text }}
           </p>
         </div>
       </article>
 
       <article class="min-h-56 rounded-2xl border border-white/10 bg-slate-900/50 p-5">
-        <h2 class="text-sm font-semibold text-slate-100">Подсказки</h2>
-        <div class="mt-8 grid min-h-28 place-items-center rounded-xl border border-dashed border-white/10 px-4 text-center">
-          <p class="max-w-xs text-sm leading-6 text-slate-500">
-            Подсказки появятся после реализации транскрипции и детектора вопросов.
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="text-sm font-semibold text-slate-100">Возможные вопросы</h2>
+          <span class="text-[11px] text-slate-500">{{ detectedQuestions.length }}</span>
+        </div>
+        <p class="mt-1 text-xs text-slate-500">
+          Эвристическое обнаружение по финальным репликам системного звука.
+        </p>
+        <div class="mt-4 max-h-64 space-y-3 overflow-y-auto rounded-xl border border-white/10 p-3">
+          <p v-if="detectedQuestions.length === 0" class="py-5 text-center text-xs text-slate-500">
+            Пока вопросов не обнаружено.
           </p>
+          <div
+            v-for="(question, index) in detectedQuestions"
+            :key="index"
+            class="rounded-lg border border-blue-400/10 bg-blue-400/5 p-3"
+          >
+            <p class="text-sm leading-6 text-slate-100">{{ question.text }}</p>
+            <p class="mt-1 text-[10px] uppercase tracking-wide text-blue-300">
+              {{ question.reason === "question_mark" ? "Вопросительная интонация / знак" : question.reason === "interview_prompt" ? "Формулировка интервью" : "Вопросительное слово" }}
+              · потенциальный вопрос
+            </p>
+          </div>
         </div>
       </article>
     </section>
