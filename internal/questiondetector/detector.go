@@ -56,6 +56,11 @@ func (d *Detector) Add(text string, isFinal, speechFinal bool) (Question, bool) 
 
 func classify(text string) (string, bool) {
 	trimmed := strings.TrimSpace(text)
+	// The MVP intentionally supports Russian only. Requiring Cyrillic letters
+	// also prevents English questions ending in '?' from being highlighted.
+	if !containsCyrillic(trimmed) {
+		return "", false
+	}
 	if strings.HasSuffix(trimmed, "?") || strings.HasSuffix(trimmed, "？") {
 		return "question_mark", true
 	}
@@ -66,9 +71,6 @@ func classify(text string) (string, bool) {
 		"кто", "что", "где", "когда", "почему", "зачем", "как", "какой",
 		"какая", "какие", "какого", "какую", "каким", "сколько", "откуда",
 		"куда", "чей", "чья", "чьё", "чьи",
-		"who", "what", "where", "when", "why", "how", "which", "whose", "whom",
-		"do", "does", "did", "is", "are", "am", "was", "were", "will",
-		"would", "can", "could", "should", "have", "has", "had",
 	}
 	if startsWithAny(first, questionStarts) {
 		return "interrogative_word", true
@@ -77,13 +79,20 @@ func classify(text string) (string, bool) {
 	promptStarts := []string{
 		"расскажите", "опишите", "приведите пример", "объясните", "назовите",
 		"вспомните", "поделитесь примером", "как бы вы",
-		"tell me about", "describe", "walk me through", "give me an example",
-		"explain", "talk me through",
 	}
 	if startsWithAny(lower, promptStarts) {
 		return "interview_prompt", true
 	}
 	return "", false
+}
+
+func containsCyrillic(text string) bool {
+	for _, r := range text {
+		if unicode.Is(unicode.Cyrillic, r) {
+			return true
+		}
+	}
+	return false
 }
 
 func firstWords(text string, count int) string {
