@@ -1,10 +1,12 @@
 package llm
 
 import (
-	"context"\n\t"errors"
+	"context"
+	"errors"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"\n\t"math"
+	"net/http/httptest"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -252,12 +254,8 @@ func TestCompleteHonorsConfiguredTimeout(t *testing.T) {
 	provider := testProvider(t, server, func(cfg *OpenAICompatibleConfig) {
 		cfg.Timeout = 20 * time.Millisecond
 	})
-	started := time.Now()
 	_, err := provider.Complete(context.Background(), []Message{{Role: "user", Content: "hello"}})
-	if err == nil {
-		t.Fatal("Complete() error = nil, want timeout error")
-	}
-	if time.Since(started) > 150*time.Millisecond {
-		t.Fatalf("Complete() exceeded expected timeout window: %s", time.Since(started))
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Complete() error = %v, want context deadline exceeded", err)
 	}
 }
