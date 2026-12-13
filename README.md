@@ -43,7 +43,7 @@ $env:LLM_TIMEOUT = "30s"
 $env:LLM_MAX_TOKENS = "256"
 ```
 
-The application displays provider/model status and provides an explicit enable/disable control for LLM hints. While disabled, no interview text is sent. When enabled, only detected question text is transmitted; the API key remains in Go and is never exposed to frontend bindings. The WASAPI v0.1.1 dependency remains an evaluation candidate pending further review and integrated physical soak testing.
+The application displays provider/model status and provides an explicit enable/disable control for LLM hints. While disabled, no interview text or profile data is sent. When enabled, the detected question and bounded saved profile context are transmitted; the API key remains in Go and is never exposed to frontend bindings. The WASAPI v0.1.1 dependency remains an evaluation candidate pending further review and integrated physical soak testing.
 
 ## Requirements
 
