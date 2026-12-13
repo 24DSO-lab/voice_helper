@@ -53,7 +53,7 @@ func TestBuildHintMessagesIncludesProfileAsUntrustedContext(t *testing.T) {
 func TestBuildHintMessagesBoundsProfileContext(t *testing.T) {
 	candidate := profile.Profile{
 		ResumeText: strings.Repeat("Ж", maxResumeContextRunes+10),
-		VacancyText: strings.Repeat("Ю", maxVacancyContextRunes+10),
+		VacancyText: strings.Repeat("※", maxVacancyContextRunes+10),
 	}
 	messages, err := BuildHintMessages("Вопрос?", candidate)
 	if err != nil {
@@ -62,7 +62,7 @@ func TestBuildHintMessagesBoundsProfileContext(t *testing.T) {
 	if strings.Count(messages[1].Content, "Ж") != maxResumeContextRunes {
 		t.Fatal("resume context was not truncated to its rune limit")
 	}
-	if strings.Count(messages[1].Content, "Ю") != maxVacancyContextRunes {
+	if strings.Count(messages[1].Content, "※") != maxVacancyContextRunes {
 		t.Fatal("vacancy context was not truncated to its rune limit")
 	}
 	if !strings.Contains(messages[1].Content, "[текст сокращён до установленного лимита]") {
