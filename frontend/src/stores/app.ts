@@ -38,6 +38,12 @@ export interface TranscriptEvent {
   duration: number;
 }
 
+export interface QuestionEvent {
+  source: "system" | string;
+  text: string;
+  reason: string;
+}
+
 
 interface BackendAudioStreamStatus {
   Source: string;
@@ -118,6 +124,7 @@ export const useAppStore = defineStore("app", () => {
     state: "stopped", provider: "Deepgram Nova-3", source: "system",
   });
   const transcript = ref<TranscriptEvent[]>([]);
+  const detectedQuestions = ref<QuestionEvent[]>([]);
   const isStartingTranscription = ref(false);
   const isStoppingTranscription = ref(false);
   const transcriptionError = ref("");
@@ -181,6 +188,14 @@ export const useAppStore = defineStore("app", () => {
     }
     transcript.value.push(event);
     if (transcript.value.length > 200) transcript.value.shift();
+  }
+
+  function addDetectedQuestion(question: QuestionEvent): void {
+    if (!question.text.trim()) return;
+    const last = detectedQuestions.value[detectedQuestions.value.length - 1];
+    if (last?.text === question.text) return;
+    detectedQuestions.value.unshift(question);
+    if (detectedQuestions.value.length > 50) detectedQuestions.value.pop();
   }
 
   async function startTranscription(): Promise<void> {
@@ -248,6 +263,7 @@ export const useAppStore = defineStore("app", () => {
     audioError,
     transcriptionStatus,
     transcript,
+    detectedQuestions,
     isStartingTranscription,
     isStoppingTranscription,
     transcriptionError,
@@ -259,6 +275,7 @@ export const useAppStore = defineStore("app", () => {
     refreshTranscriptionStatus,
     updateTranscriptionStatus,
     addTranscriptEvent,
+    addDetectedQuestion,
     startTranscription,
     stopTranscription,
   };
