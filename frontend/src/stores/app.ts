@@ -53,6 +53,12 @@ export interface QuestionEvent {
   reason: string;
 }
 
+export interface CandidateProfile {
+  resumeText: string;
+  vacancyText: string;
+  updatedAt?: string;
+}
+
 export interface LLMHintEvent {
   question: string;
   text: string;
@@ -143,11 +149,54 @@ export const useAppStore = defineStore("app", () => {
   const transcript = ref<TranscriptEvent[]>([]);
   const detectedQuestions = ref<QuestionEvent[]>([]);
   const llmHints = ref<LLMHintEvent[]>([]);
+  const candidateProfile = ref<CandidateProfile>({ resumeText: "", vacancyText: "" });
+  const isLoadingProfile = ref(false);
+  const isSavingProfile = ref(false);
+  const profileError = ref("");
   const isTogglingLLM = ref(false);
   const llmError = ref("");
   const isStartingTranscription = ref(false);
   const isStoppingTranscription = ref(false);
   const transcriptionError = ref("");
+
+
+  async function refreshCandidateProfile(): Promise<void> {
+    isLoadingProfile.value = true;
+    profileError.value = "";
+    try {
+      candidateProfile.value = await AppService.GetCandidateProfile() as unknown as CandidateProfile;
+    } catch (error) {
+      profileError.value = error instanceof Error ? error.message : "Не удалось загрузить профиль";
+    } finally {
+      isLoadingProfile.value = false;
+    }
+  }
+
+  async function saveCandidateProfile(): Promise<void> {
+    isSavingProfile.value = true;
+    profileError.value = "";
+    try {
+      await AppService.SaveCandidateProfile(candidateProfile.value);
+      await refreshCandidateProfile();
+    } catch (error) {
+      profileError.value = error instanceof Error ? error.message : "Не удалось сохранить профиль";
+    } finally {
+      isSavingProfile.value = false;
+    }
+  }
+
+  async function clearCandidateProfile(): Promise<void> {
+    isSavingProfile.value = true;
+    profileError.value = "";
+    try {
+      await AppService.ClearCandidateProfile();
+      candidateProfile.value = { resumeText: "", vacancyText: "" };
+    } catch (error) {
+      profileError.value = error instanceof Error ? error.message : "Не удалось удалить профиль";
+    } finally {
+      isSavingProfile.value = false;
+    }
+  }
 
   async function checkBackend(): Promise<void> {
     isChecking.value = true;
@@ -328,6 +377,10 @@ export const useAppStore = defineStore("app", () => {
     transcript,
     detectedQuestions,
     llmHints,
+    candidateProfile,
+    isLoadingProfile,
+    isSavingProfile,
+    profileError,
     isTogglingLLM,
     llmError,
     isStartingTranscription,
@@ -342,6 +395,9 @@ export const useAppStore = defineStore("app", () => {
     refreshLLMStatus,
     updateLLMStatus,
     addLLMHint,
+    refreshCandidateProfile,
+    saveCandidateProfile,
+    clearCandidateProfile,
     setLLMGenerationEnabled,
     updateTranscriptionStatus,
     addTranscriptEvent,
