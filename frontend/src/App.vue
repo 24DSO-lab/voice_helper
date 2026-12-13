@@ -1,13 +1,68 @@
 <script setup lang="ts">
-import { onMounted } from "vue";
+import { onMounted, onUnmounted, ref } from "vue";
 import { storeToRefs } from "pinia";
-import { useAppStore } from "./stores/app";
+import { Events } from "@wailsio/runtime";
+import { useAppStore, type AudioStatus, type AudioStreamStatus } from "./stores/app";
 
 const appStore = useAppStore();
-const { backendState, backendMessage, isChecking } = storeToRefs(appStore);
+const {
+  backendState,
+  backendMessage,
+  isChecking,
+  audioStatus,
+  isStartingAudio,
+  isStoppingAudio,
+  audioError,
+} = storeToRefs(appStore);
+const participantConsentConfirmed = ref(false);
+
+const stateLabels: Record<string, string> = {
+  stopped: "Остановлен",
+  starting: "Запуск",
+  active: "Работает",
+  reconnecting: "Переподключение",
+  failed: "Ошибка",
+};
+
+function stateLabel(state: string): string {
+  return stateLabels[state] ?? state;
+}
+
+function stateClass(state: string): string {
+  switch (state) {
+    case "active":
+      return "bg-emerald-400/10 text-emerald-300";
+    case "starting":
+    case "reconnecting":
+      return "bg-amber-400/10 text-amber-300";
+    case "failed":
+      return "bg-rose-400/10 text-rose-300";
+    default:
+      return "bg-slate-800 text-slate-400";
+  }
+}
+
+function meterWidth(value: number): string {
+  return `${Math.min(100, Math.max(0, value * 100))}%`;
+}
+
+function streamDetails(stream: AudioStreamStatus): string {
+  if (!stream.sampleRate) return "Ожидание запуска";
+  return `${stream.sampleRate / 1000} kHz · ${stream.channels} ch · ${stream.format} · буфер ${stream.bufferMillis} ms`;
+}
+
+let stopListening: (() => void) | undefined;
 
 onMounted(() => {
+  stopListening = Events.On("audio:status", (event) => {
+    appStore.updateAudioStatus(event.data as AudioStatus);
+  });
   void appStore.checkBackend();
+  void appStore.refreshAudioStatus();
+});
+
+onUnmounted(() => {
+  stopListening?.();
 });
 </script>
 
@@ -45,28 +100,109 @@ onMounted(() => {
         Помощник собеседования
       </h1>
       <p class="mt-4 max-w-2xl text-sm leading-6 text-slate-400 sm:text-base">
-        Базовый каркас приложения готов. Следующий этап — надёжный захват системного звука
-        и микрофона в отдельных потоках.
+        Локальный захват системного звука и микрофона. Потоки обрабатываются отдельно,
+        а интерфейс получает только состояние и уровни сигнала.
       </p>
     </section>
 
-    <section class="mt-10 grid gap-4 md:grid-cols-2" aria-label="Состояние аудиопотоков">
-      <article class="rounded-2xl border border-white/10 bg-slate-900/70 p-5">
-        <div class="flex items-center justify-between">
-          <h2 class="text-sm font-semibold text-slate-100">Системный звук</h2>
-          <span class="rounded-full bg-slate-800 px-2.5 py-1 text-[11px] text-slate-400">Не запущен</span>
+    <section class="mt-10 rounded-2xl border border-white/10 bg-slate-900/60 p-5" aria-label="Управление аудиозахватом">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-100">Аудиозахват</h2>
+          <p class="mt-1 text-xs text-slate-500">
+            {{ audioStatus.running ? "Служба захвата запущена" : "Захват остановлен" }}
+          </p>
         </div>
-        <p class="mt-3 text-sm text-slate-400">WASAPI Loopback</p>
-        <p class="mt-1 text-xs text-slate-600">Захват ещё не реализован</p>
+        <div class="flex flex-wrap gap-2">
+          <button
+            type="button"
+            class="rounded-lg bg-blue-500 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-400 disabled:cursor-not-allowed disabled:opacity-40"
+            :disabled="!participantConsentConfirmed || audioStatus.running || isStartingAudio || isStoppingAudio"
+            @click="appStore.startAudioCapture()"
+          >
+            {{ isStartingAudio ? "Запуск..." : "Начать захват" }}
+          </button>
+          <button
+            type="button"
+            class="rounded-lg border border-white/15 bg-slate-800 px-4 py-2.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+            :disabled="!audioStatus.running || isStartingAudio || isStoppingAudio"
+            @click="appStore.stopAudioCapture()"
+          >
+            {{ isStoppingAudio ? "Остановка..." : "Остановить" }}
+          </button>
+        </div>
+      </div>
+
+      <label class="mt-5 flex cursor-pointer items-start gap-3 rounded-xl border border-white/10 bg-slate-950/50 p-3">
+        <input
+          v-model="participantConsentConfirmed"
+          type="checkbox"
+          class="mt-0.5 size-4 accent-blue-400"
+        />
+        <span class="text-xs leading-5 text-slate-400">
+          Я уведомил(а) участников разговора о захвате аудио и получил(а) необходимое согласие.
+        </span>
+      </label>
+
+      <p class="mt-3 text-xs leading-5 text-slate-500">
+        Аудио обрабатывается локально. Эта версия не записывает его на диск и не отправляет
+        внешним сервисам. Перед использованием соблюдайте применимые законы и правила собеседования.
+      </p>
+
+      <p v-if="audioError" class="mt-3 rounded-lg border border-rose-400/20 bg-rose-400/10 px-3 py-2 text-xs text-rose-300" role="alert">
+        {{ audioError }}
+      </p>
+    </section>
+
+    <section class="mt-4 grid gap-4 md:grid-cols-2" aria-label="Состояние аудиопотоков">
+      <article class="rounded-2xl border border-white/10 bg-slate-900/70 p-5">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="text-sm font-semibold text-slate-100">Системный звук</h2>
+          <span class="rounded-full px-2.5 py-1 text-[11px]" :class="stateClass(audioStatus.system.state)">
+            {{ stateLabel(audioStatus.system.state) }}
+          </span>
+        </div>
+        <p class="mt-3 text-xs text-slate-400">WASAPI Loopback</p>
+        <p class="mt-1 text-xs text-slate-600">{{ streamDetails(audioStatus.system) }}</p>
+        <div class="mt-5">
+          <div class="flex items-center justify-between text-[11px] text-slate-500">
+            <span>Уровень сигнала</span>
+            <span>{{ audioStatus.system.rms.toFixed(3) }} RMS</span>
+          </div>
+          <div class="mt-2 h-2 overflow-hidden rounded-full bg-slate-800">
+            <div class="h-full rounded-full bg-blue-400 transition-[width] duration-200" :style="{ width: meterWidth(audioStatus.system.rms) }"></div>
+          </div>
+        </div>
+        <div class="mt-4 flex justify-between text-[11px] text-slate-500">
+          <span>Пиковый: {{ audioStatus.system.peak.toFixed(3) }}</span>
+          <span>Кадров: {{ audioStatus.system.frames.toLocaleString() }}</span>
+        </div>
+        <p v-if="audioStatus.system.lastError" class="mt-3 text-xs text-rose-300">{{ audioStatus.system.lastError }}</p>
       </article>
 
       <article class="rounded-2xl border border-white/10 bg-slate-900/70 p-5">
-        <div class="flex items-center justify-between">
+        <div class="flex items-center justify-between gap-3">
           <h2 class="text-sm font-semibold text-slate-100">Микрофон</h2>
-          <span class="rounded-full bg-slate-800 px-2.5 py-1 text-[11px] text-slate-400">Не запущен</span>
+          <span class="rounded-full px-2.5 py-1 text-[11px]" :class="stateClass(audioStatus.microphone.state)">
+            {{ stateLabel(audioStatus.microphone.state) }}
+          </span>
         </div>
-        <p class="mt-3 text-sm text-slate-400">WASAPI Capture</p>
-        <p class="mt-1 text-xs text-slate-600">Захват ещё не реализован</p>
+        <p class="mt-3 text-xs text-slate-400">WASAPI Capture</p>
+        <p class="mt-1 text-xs text-slate-600">{{ streamDetails(audioStatus.microphone) }}</p>
+        <div class="mt-5">
+          <div class="flex items-center justify-between text-[11px] text-slate-500">
+            <span>Уровень сигнала</span>
+            <span>{{ audioStatus.microphone.rms.toFixed(3) }} RMS</span>
+          </div>
+          <div class="mt-2 h-2 overflow-hidden rounded-full bg-slate-800">
+            <div class="h-full rounded-full bg-emerald-400 transition-[width] duration-200" :style="{ width: meterWidth(audioStatus.microphone.rms) }"></div>
+          </div>
+        </div>
+        <div class="mt-4 flex justify-between text-[11px] text-slate-500">
+          <span>Пиковый: {{ audioStatus.microphone.peak.toFixed(3) }}</span>
+          <span>Кадров: {{ audioStatus.microphone.frames.toLocaleString() }}</span>
+        </div>
+        <p v-if="audioStatus.microphone.lastError" class="mt-3 text-xs text-rose-300">{{ audioStatus.microphone.lastError }}</p>
       </article>
     </section>
 
@@ -75,7 +211,7 @@ onMounted(() => {
         <h2 class="text-sm font-semibold text-slate-100">Транскрипция</h2>
         <div class="mt-8 grid min-h-28 place-items-center rounded-xl border border-dashed border-white/10 px-4 text-center">
           <p class="max-w-xs text-sm leading-6 text-slate-500">
-            Здесь появятся распознанные реплики после подключения потокового STT.
+            Следующий этап — подключение потокового STT к отдельным PCM-каналам Go.
           </p>
         </div>
       </article>
@@ -84,7 +220,7 @@ onMounted(() => {
         <h2 class="text-sm font-semibold text-slate-100">Подсказки</h2>
         <div class="mt-8 grid min-h-28 place-items-center rounded-xl border border-dashed border-white/10 px-4 text-center">
           <p class="max-w-xs text-sm leading-6 text-slate-500">
-            Краткие подсказки появятся после реализации детектора вопросов и LLM-модуля.
+            Подсказки появятся после реализации транскрипции и детектора вопросов.
           </p>
         </div>
       </article>
@@ -92,7 +228,7 @@ onMounted(() => {
 
     <footer class="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5">
       <p class="max-w-2xl text-xs leading-5 text-slate-500">
-        Аудиозахват не включён. Приложение сейчас не записывает и не отправляет звук.
+        Аудиозахват запускается только по явному действию пользователя.
       </p>
       <button
         type="button"
