@@ -1,0 +1,187 @@
+package llm
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+const (
+	defaultRequestTimeout = 30 * time.Second
+	defaultMaxResponse    = 1 << 20
+	defaultMaxTokens      = 256
+	maxTemperature        = 2.0
+)
+
+// OpenAICompatibleConfig configures an OpenAI Chat Completions-compatible endpoint.
+// APIKey is held only by this Go-side provider instance.
+type OpenAICompatibleConfig struct {
+	BaseURL               string
+	APIKey                string
+	Model                 string
+	Timeout               time.Duration
+	MaxResponseBytes      int64
+	MaxTokens             int
+	Temperature           float64
+	AllowInsecureLocalHTTP bool
+}
+
+// OpenAICompatibleProvider implements Provider using the Chat Completions wire format.
+type OpenAICompatibleProvider struct {
+	endpoint string
+	apiKey   string
+	model    string
+	client   *http.Client
+	maxBytes int64
+	maxTokens int
+	temperature float64
+}
+
+// NewOpenAICompatibleProvider validates configuration and creates an HTTP provider.
+func NewOpenAICompatibleProvider(cfg OpenAICompatibleConfig) (*OpenAICompatibleProvider, error) {
+	baseURL := strings.TrimSpace(cfg.BaseURL)
+	model := strings.TrimSpace(cfg.Model)
+	if baseURL == "" {
+		return nil, errors.New("LLM base URL is required")
+	}
+	if model == "" {
+		return nil, errors.New("LLM model is required")
+	}
+	if cfg.Temperature < 0 || cfg.Temperature > maxTemperature {
+		return nil, fmt.Errorf("LLM temperature must be between 0 and %.1f", maxTemperature)
+	}
+
+	parsed, err := url.Parse(baseURL)
+	if err != nil || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return nil, errors.New("LLM base URL must be an absolute URL without credentials, query, or fragment")
+	}
+	switch parsed.Scheme {
+	case "https":
+	case "http":
+		if !cfg.AllowInsecureLocalHTTP || !isLoopbackHost(parsed.Hostname()) {
+			return nil, errors.New("unencrypted HTTP is allowed only when explicitly enabled for a loopback endpoint")
+		}
+	default:
+		return nil, errors.New("LLM base URL must use HTTPS")
+	}
+
+	timeout := cfg.Timeout
+	if timeout <= 0 {
+		timeout = defaultRequestTimeout
+	}
+	maxBytes := cfg.MaxResponseBytes
+	if maxBytes <= 0 {
+		maxBytes = defaultMaxResponse
+	}
+	maxTokens := cfg.MaxTokens
+	if maxTokens <= 0 {
+		maxTokens = defaultMaxTokens
+	}
+
+	return &OpenAICompatibleProvider{
+		endpoint: strings.TrimRight(baseURL, "/") + "/chat/completions",
+		apiKey: strings.TrimSpace(cfg.APIKey),
+		model: model,
+		client: &http.Client{Timeout: timeout},
+		maxBytes: maxBytes,
+		maxTokens: maxTokens,
+		temperature: cfg.Temperature,
+	}, nil
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+type chatCompletionsRequest struct {
+	Model       string    `json:"model"`
+	Messages    []Message `json:"messages"`
+	Temperature float64   `json:"temperature"`
+	MaxTokens   int       `json:"max_tokens"`
+}
+
+type chatCompletionsResponse struct {
+	Choices []struct {
+		Message struct {
+			Content string `json:"content"`
+		} `json:"message"`
+	} `json:"choices"`
+}
+
+// Complete sends a bounded, non-streaming Chat Completions request.
+func (p *OpenAICompatibleProvider) Complete(ctx context.Context, messages []Message) (string, error) {
+	if len(messages) == 0 {
+		return "", errors.New("LLM messages are required")
+	}
+	for _, message := range messages {
+		switch message.Role {
+		case "system", "user", "assistant":
+		default:
+			return "", fmt.Errorf("unsupported LLM message role %q", message.Role)
+		}
+		if strings.TrimSpace(message.Content) == "" {
+			return "", errors.New("LLM message content is required")
+		}
+	}
+
+	payload, err := json.Marshal(chatCompletionsRequest{
+		Model: p.model, Messages: messages,
+		Temperature: p.temperature, MaxTokens: p.maxTokens,
+	})
+	if err != nil {
+		return "", errors.New("could not encode LLM request")
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.endpoint, bytes.NewReader(payload))
+	if err != nil {
+		return "", errors.New("could not create LLM request")
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	if p.apiKey != "" {
+		req.Header.Set("Authorization", "Bearer "+p.apiKey)
+	}
+
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("LLM request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return "", fmt.Errorf("LLM provider returned HTTP status %d", resp.StatusCode)
+	}
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, p.maxBytes+1))
+	if err != nil {
+		return "", errors.New("could not read LLM response")
+	}
+	if int64(len(body)) > p.maxBytes {
+		return "", errors.New("LLM response exceeded the configured size limit")
+	}
+
+	var decoded chatCompletionsResponse
+	if err := json.Unmarshal(body, &decoded); err != nil {
+		return "", errors.New("LLM provider returned an invalid response")
+	}
+	if len(decoded.Choices) == 0 {
+		return "", errors.New("LLM provider returned no completion choices")
+	}
+	content := strings.TrimSpace(decoded.Choices[0].Message.Content)
+	if content == "" {
+		return "", errors.New("LLM provider returned an empty completion")
+	}
+	return content, nil
+}
