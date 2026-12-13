@@ -194,7 +194,6 @@ onUnmounted(() => {
       <div class="mt-3 grid gap-2 text-xs text-slate-400 sm:grid-cols-2">
         <p>Провайдер: <span class="text-slate-200">{{ llmStatus.provider }}</span></p>
         <p>Модель: <span class="text-slate-200">{{ llmStatus.model || "не выбрана" }}</span></p>
-        <p v-if="llmStatus.baseUrl" class="sm:col-span-2 break-all">Endpoint: <span class="text-slate-200">{{ llmStatus.baseUrl }}</span></p>
       </div>
       <p class="mt-3 text-xs leading-5 text-slate-500">
         Передача вопросов и контекста в LLM пока выключена. Настройка провайдера сама по себе не отправляет данные.
