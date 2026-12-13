@@ -11,10 +11,12 @@ The candidate remains in control of what to say.
 - Generated, type-safe Wails service bindings.
 - Go-owned Audio Engine with separate WASAPI Loopback and WASAPI Capture pipelines.
 - Independent stream recovery after endpoint invalidation or temporary absence.
-- Bounded, source-specific Go PCM frame queues for future STT integration.
-- Wails lifecycle integration, explicit start/stop controls, and separate signal meters.
+- Bounded, source-specific Go PCM frame queues.
+- Go-owned Deepgram Nova-3 streaming session for system audio only, with stateful mono/16 kHz linear16 conversion.
+- Explicit STT start/stop controls and live interim/final transcript display; microphone PCM remains local.
+- Wails lifecycle integration, separate signal meters, and provider/transmission status events.
 
-Streaming transcription, question detection, LLM suggestions, and persistence are not implemented. The current Audio Engine does not write audio to disk or send it over the network. The WASAPI v0.1.1 dependency remains an evaluation candidate pending further review and integrated physical soak testing.
+Question detection, LLM suggestions, and persistence are not implemented. Audio is not written to disk. System audio is sent to Deepgram only after the user explicitly enables transcription; microphone audio is never sent. Configure the provider key in the process environment as `DEEPGRAM_API_KEY` before launching the application. Do not put the key in frontend configuration or commit it to the repository. The WASAPI v0.1.1 dependency remains an evaluation candidate pending further review and integrated physical soak testing.
 
 ## Requirements
 
@@ -70,10 +72,10 @@ wails3 build
 
 - Native audio capture belongs in Go, not in the WebView.
 - System audio (WASAPI Loopback) and microphone (WASAPI Capture) must remain independent streams.
-- Raw audio is not persisted or transmitted by the current Audio Engine.
+- Raw audio is not persisted. The transcription coordinator sends only system-audio frames to Deepgram when explicitly enabled.
 - Continuous PCM stays in Go and is not passed through Vue/WebView.
 - Capture starts only after explicit user action; participant authorization is handled outside the application.
-- External STT/LLM providers will be isolated behind application-owned interfaces.
+- External STT/LLM providers are isolated behind application-owned interfaces.
 - See [Architecture Decision Records](docs/adr/README.md) for accepted project decisions.
 
 ## Verification
