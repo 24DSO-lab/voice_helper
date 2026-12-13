@@ -3,11 +3,11 @@
 - **Status:** In Progress
 - **Date:** 2026-12-13
 - **Deciders:** Project maintainers
-- **Related:** [ADR-0003](0003-modular-monolith-architecture.md), [ADR-0004](0004-wasapi-audio-capture-architecture.md), [Audio Engine implementation notes](../audio-engine.md)
+- **Related:** [ADR-0003](0003-modular-monolith-architecture.md), [ADR-0004](0004-wasapi-audio-capture-architecture.md), [Audio Engine implementation notes](../audio-engine.md), [60-minute soak test protocol](../testing/audio-engine-soak-test.md)
 
 ## Context
 
-The WASAPI spike has demonstrated simultaneous system-loopback and microphone capture, sustained operation, clean stop/restart, and recovery after a USB endpoint is disconnected and reconnected. The CLI experiment is not an application architecture: it owns its own process lifecycle, writes diagnostics to a terminal, and has no reusable Go-side frame contract or Wails service boundary.
+The WASAPI spike demonstrated simultaneous system-loopback and microphone capture, sustained operation, clean stop/restart, and recovery after a USB endpoint is disconnected and reconnected. The CLI experiment is not an application architecture: it owns its own process lifecycle, writes diagnostics to a terminal, and has no reusable Go-side frame contract or Wails service boundary.
 
 The next step is to make capture a reusable backend capability without moving native audio work or continuous PCM into the WebView. The engine must be explicitly started by the user, stop cleanly with the application, isolate failures per source, and provide bounded handoff to future streaming STT consumers.
 
@@ -56,26 +56,30 @@ The frontend must clearly communicate the capture behavior and require an explic
 - [x] Publish status updates through Wails events; keep PCM in Go.
 - [x] Add explicit capture controls, participant-consent confirmation, and separate signal meters to the UI.
 - [x] Document the engine's lifecycle, data flow, recovery, privacy, and current limitations.
-- [ ] Pass Windows CI for the complete implementation.
-- [ ] Verify desktop launch, start/stop/restart, meters, and application shutdown on physical Windows hardware.
-- [ ] Repeat USB endpoint unplug/reconnect against the integrated engine.
-- [ ] Run a sustained production-engine soak test and review resource usage.
+- [x] Pass Windows CI for the complete implementation at the current PR head.
+- [x] Verify desktop launch, concurrent streams, meters, and manual stop/restart on physical Windows hardware.
+- [x] Repeat USB endpoint unplug/reconnect against the integrated engine; both sources recovered/continued independently.
+- [ ] Verify application shutdown during active capture on physical Windows hardware.
+- [ ] Run the 60-minute production-engine soak test and review resource usage.
 - [ ] Complete the WASAPI dependency maintenance/API review before treating it as the long-term production dependency.
 
 ## Acceptance criteria
 
-- [ ] Capture starts only after explicit user action and consent confirmation.
-- [ ] System and microphone capture remain independent and expose negotiated formats and separate signal levels.
-- [ ] A failure or reconnect of one stream does not interrupt the other.
-- [ ] Stop and application shutdown release WASAPI resources and all worker goroutines promptly.
-- [ ] PCM remains inside Go and is delivered to future consumers through bounded source-specific channels.
-- [ ] A slow or absent downstream consumer cannot block audio capture indefinitely or cause unbounded memory growth.
-- [ ] The frontend remains responsive and receives no raw PCM.
-- [ ] No audio is written to disk or sent over the network.
-- [ ] Physical Windows verification confirms the integrated engine's behavior.
+- [x] Capture starts only after explicit user action and consent confirmation.
+- [x] System and microphone capture remain independent and expose negotiated formats and separate signal levels.
+- [x] A failure or reconnect of one stream does not interrupt the other.
+- [ ] Stop and application shutdown release WASAPI resources and all worker goroutines promptly (manual stop verified; shutdown-under-load still pending).
+- [x] PCM remains inside Go and is delivered to future consumers through bounded source-specific channels.
+- [x] A slow or absent downstream consumer cannot block audio capture indefinitely or cause unbounded memory growth (bounded queues are implemented; sustained resource behavior remains part of soak verification).
+- [x] The frontend remains responsive and receives no raw PCM.
+- [x] No audio is written to disk or sent over the network by the current engine.
+- [x] Physical Windows verification confirms the integrated engine's basic behavior.
+- [ ] Sustained physical Windows verification confirms stable operation and resource usage over 60 minutes.
 
 ## Verification
 
-Implementation is present in the feature branch, but Windows CI and physical Windows verification are pending. The separate CLI spike's physical test evidence is recorded in ADR-0004; it does not substitute for testing the integrated Wails Audio Engine.
+- Windows CI passed on the current implementation commit: Go tests, Wails binding generation, frontend typecheck/build, and Windows desktop build.
+- Physical Windows testing reported by the user on 2026-12-13 confirmed the integrated application launches, both streams become active concurrently, separate meters respond, manual stop/restart works, and the integrated microphone stream recovers after unplug/reconnect while the independent system stream continues.
+- The sustained 60-minute run, resource observations, and application-shutdown-during-capture test have not yet been performed. Follow [the soak test protocol](../testing/audio-engine-soak-test.md) and attach evidence before marking this ADR Verified.
 
 The WASAPI v0.1.1 package remains an implementation candidate. No final long-term dependency approval is claimed.
