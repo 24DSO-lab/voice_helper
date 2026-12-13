@@ -1,6 +1,6 @@
 # ADR-0010: Use an OpenAI-compatible Chat Completions API for LLM providers
 
-- **Status:** Accepted
+- **Status:** In Progress
 - **Date:** 2026-12-13
 - **Deciders:** Project maintainers
 - **Related:** [ADR-0003](0003-modular-monolith-architecture.md), [ADR-0009](0009-potential-question-detection.md)
@@ -70,9 +70,9 @@ Provider-specific APIs that are not sufficiently compatible may be added later b
 
 ## Implementation
 
-- [ ] Add the provider interface and OpenAI-compatible Chat Completions HTTP client.
-- [ ] Add validated runtime configuration for base URL, model, optional API key, timeout, and bounded generation parameters.
-- [ ] Add tests for successful responses, malformed responses, HTTP errors, timeouts, cancellation, response limits, and credential redaction.
+- [x] Add the provider interface and OpenAI-compatible Chat Completions HTTP client.
+- [x] Add validated runtime configuration for base URL, model, optional API key, timeout, and bounded generation parameters.
+- [x] Add tests for successful responses, malformed responses, HTTP errors, timeouts, cancellation, response limits, and credential redaction.
 - [ ] Integrate question-triggered generation with deduplication, rate limiting, and stale-request cancellation.
 - [ ] Add user-visible provider and data-transmission status.
 
@@ -88,4 +88,4 @@ Provider-specific APIs that are not sufficiently compatible may be added later b
 
 ## Verification
 
-Not yet implemented or verified. Unit and mock HTTP server tests, Windows CI, and manual provider compatibility checks will be recorded in the implementation PR.
+The provider-neutral interface, HTTP client, configuration validation, and mock HTTP server tests have been added in the implementation branch. Automated verification is pending CI. Integration with question events and user-visible provider/transmission status remains out of scope for this PR.
