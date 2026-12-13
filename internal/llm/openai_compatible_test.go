@@ -210,3 +210,30 @@ func TestNewProviderRestrictsInsecureHTTPToExplicitLoopback(t *testing.T) {
 		})
 	}
 }
+
+func TestNewProviderRejectsUnboundedConfiguration(t *testing.T) {
+	tests := []struct {
+		name string
+		mutate func(*OpenAICompatibleConfig)
+	}{
+		{name: "timeout", mutate: func(cfg *OpenAICompatibleConfig) { cfg.Timeout = 3 * time.Minute }},
+		{name: "response bytes", mutate: func(cfg *OpenAICompatibleConfig) { cfg.MaxResponseBytes = maxConfiguredResponse + 1 }},
+		{name: "max tokens", mutate: func(cfg *OpenAICompatibleConfig) { cfg.MaxTokens = maxConfiguredTokens + 1 }},
+		{name: "not a number temperature", mutate: func(cfg *OpenAICompatibleConfig) { cfg.Temperature = 0.0 / 0.0 }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := OpenAICompatibleConfig{
+				BaseURL: "https://api.example.com/v1",
+				Model: "test-model",
+				Timeout: time.Second,
+				MaxResponseBytes: 1024,
+				MaxTokens: 128,
+			}
+			tt.mutate(&cfg)
+			if _, err := NewOpenAICompatibleProvider(cfg); err == nil {
+				t.Fatal("NewOpenAICompatibleProvider() error = nil, want configuration error")
+			}
+		})
+	}
+}
