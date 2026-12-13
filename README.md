@@ -16,7 +16,26 @@ The candidate remains in control of what to say.
 - Explicit STT start/stop controls and live interim/final transcript display; microphone PCM remains local.
 - Wails lifecycle integration, separate signal meters, and provider/transmission status events.
 
-A deterministic Russian-only potential-question detector now assembles finalized Deepgram segments and highlights likely interview prompts separately from the transcript. English-only utterances are ignored. It ignores interim hypotheses and does not claim to identify the speaker. LLM suggestions and persistence are not implemented. Audio is not written to disk. System audio is sent to Deepgram only after the user explicitly enables transcription; microphone audio is never sent. Configure the provider key in the process environment as `DEEPGRAM_API_KEY` before launching the application. Do not put the key in frontend configuration or commit it to the repository. The WASAPI v0.1.1 dependency remains an evaluation candidate pending further review and integrated physical soak testing.
+A deterministic Russian-only potential-question detector now assembles finalized Deepgram segments and highlights likely interview prompts separately from the transcript. English-only utterances are ignored. It ignores interim hypotheses and does not claim to identify the speaker. LLM suggestions and persistence are not implemented. Audio is not written to disk. System audio is sent to Deepgram only after the user explicitly enables transcription; microphone audio is never sent. Configure the Deepgram provider key in the Go process environment as `DEEPGRAM_API_KEY` before launching the application. Do not put the key in frontend configuration or commit it to the repository.
+
+The OpenAI-compatible LLM provider can be configured through Go process environment variables:
+- `LLM_BASE_URL` and `LLM_MODEL` are required together to mark the provider configured.
+- `LLM_API_KEY` is optional for local endpoints and is kept only in the Go process.
+- `LLM_TIMEOUT` is an optional Go duration (for example, `30s`).
+- `LLM_MAX_TOKENS` and `LLM_TEMPERATURE` are optional bounded generation settings.
+- `LLM_ALLOW_INSECURE_LOCAL_HTTP=true` permits plain HTTP only for loopback hosts such as `localhost`; remote endpoints must use HTTPS.
+
+Example PowerShell setup for the current process (replace placeholders; do not commit real credentials):
+
+```powershell
+$env:LLM_BASE_URL = "https://your-provider.example/v1"
+$env:LLM_MODEL = "your-model"
+$env:LLM_API_KEY = "your-api-key"
+$env:LLM_TIMEOUT = "30s"
+$env:LLM_MAX_TOKENS = "256"
+```
+
+The application displays whether the LLM configuration is valid, along with the provider and model. Configuring it does not send interview data: LLM question transmission remains disabled until a later explicit integration step. The API key is never exposed to frontend bindings. The WASAPI v0.1.1 dependency remains an evaluation candidate pending further review and integrated physical soak testing.
 
 ## Requirements
 
