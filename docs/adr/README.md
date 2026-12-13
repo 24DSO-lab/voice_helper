@@ -44,7 +44,7 @@ Status describes the current state of the decision and its implementation. Use t
 | [0002](0002-application-technology-stack.md) | Application technology stack | In Progress |
 | [0003](0003-modular-monolith-architecture.md) | Use a modular monolith for application architecture | Accepted |
 | [0004](0004-wasapi-audio-capture-architecture.md) | Capture system audio and microphone as independent Go-managed streams | In Progress |
-| [0005](0005-go-audio-engine-lifecycle.md) | Introduce a Go-owned Audio Engine with bounded source-specific PCM delivery | In Progress |
+| [0005](0005-go-audio-engine-lifecycle.md) | Introduce a Go-owned Audio Engine with bounded source-specific PCM delivery | In Progress |\n| [0006](0006-go-streaming-transcription-pipeline.md) | Add a Go-owned streaming transcription pipeline | Proposed |
 
 ## ADR template
 
