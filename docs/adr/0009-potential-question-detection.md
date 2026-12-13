@@ -20,11 +20,11 @@ The MVP needs to highlight likely interviewer questions from the system-audio tr
 Implement a Go-only deterministic detector that:
 - ignores interim transcript hypotheses;
 - assembles finalized Deepgram segments until the speech boundary (speech_final);
-- recognizes explicit question punctuation, common Russian/English interrogative openings, and common interview prompts;
+- recognizes explicit question punctuation, common Russian interrogative openings and interview prompts;
 - suppresses an immediately repeated identical utterance;
 - emits a **potential question** event, never a claim that the interviewer definitely spoke it.
 
-No LLM call or transcript persistence is introduced in this stage.
+No LLM call or transcript persistence is introduced in this stage. Russian is the only supported detection language in this MVP stage.
 
 ## Consequences
 
@@ -35,7 +35,7 @@ No LLM call or transcript persistence is introduced in this stage.
 
 ### Negative / trade-offs
 - Heuristics will miss indirect or unusually phrased questions and can flag non-interviewer system-audio speech.
-- Language coverage is intentionally limited to common Russian and English patterns.
+- Language coverage is intentionally limited to Russian. English-only utterances are ignored, including those ending in a question mark.
 
 ### Follow-up
 - Evaluate precision/recall against real interview transcripts after STT has been physically validated.
@@ -47,17 +47,17 @@ No LLM call or transcript persistence is introduced in this stage.
 - [x] Process only finalized Deepgram segments and wait for speech_final.
 - [x] Publish potential-question events from the transcription callback.
 - [x] Display detected questions separately from the transcript.
-- [ ] Validate with real Russian and English interview audio.
+- [ ] Validate with real Russian interview audio.
 
 ## Acceptance criteria
 
 - [x] Interim results never trigger question events.
 - [x] Multi-segment utterances are assembled before detection.
-- [x] Common Russian/English question forms and interview prompts are recognized.
+- [x] Common Russian question forms and interview prompts are recognized; English-only utterances are ignored.
 - [x] Consecutive duplicate utterances are suppressed.
 - [x] UI wording describes detections as potential questions, not confirmed interviewer speech.
 - [ ] Physical STT validation confirms useful behavior and acceptable false-positive rate.
 
 ## Verification
 
-Unit tests are included for segment assembly, interim filtering, Russian/English patterns, ordinary statements, and duplicate suppression. CI verification is pending.
+Unit tests are included for segment assembly, interim filtering, Russian patterns, ordinary statements, and duplicate suppression. CI verification is pending.
