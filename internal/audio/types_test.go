@@ -39,3 +39,14 @@ func TestNextRetryDelay(t *testing.T) {
 		})
 	}
 }
+
+func TestConfigNormalizationKeepsRetryMaximumAtLeastInitial(t *testing.T) {
+	config := (Config{
+		InitialRetryDelay: 10 * time.Second,
+		MaxRetryDelay:     time.Second,
+	}).normalized()
+
+	if config.MaxRetryDelay != config.InitialRetryDelay {
+		t.Fatalf("MaxRetryDelay = %s, want at least InitialRetryDelay %s", config.MaxRetryDelay, config.InitialRetryDelay)
+	}
+}
