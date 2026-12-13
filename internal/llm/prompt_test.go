@@ -70,6 +70,29 @@ func TestBuildHintMessagesBoundsProfileContext(t *testing.T) {
 	}
 }
 
+
+func TestBuildHintMessagesHandlesPartialProfile(t *testing.T) {
+	resumeOnly, err := BuildHintMessages("Расскажите о проектах.", profile.Profile{
+		ResumeText: "Разрабатывал сервисы на Go.",
+	})
+	if err != nil {
+		t.Fatalf("BuildHintMessages() with resume only: %v", err)
+	}
+	if !strings.Contains(resumeOnly[1].Content, "Опирайся только на факты, прямо указанные в резюме") {
+		t.Fatal("resume-only context should direct the model to use resume facts")
+	}
+
+	vacancyOnly, err := BuildHintMessages("Есть ли у вас опыт Kubernetes?", profile.Profile{
+		VacancyText: "Требуется опыт Kubernetes.",
+	})
+	if err != nil {
+		t.Fatalf("BuildHintMessages() with vacancy only: %v", err)
+	}
+	if !strings.Contains(vacancyOnly[1].Content, "не подтверждает, что кандидат обладает этими навыками") {
+		t.Fatal("vacancy-only context must not imply candidate experience")
+	}
+}
+
 func TestBuildHintMessagesRejectsEmptyAndOversizedQuestion(t *testing.T) {
 	if _, err := BuildHintMessages("  "); err == nil {
 		t.Fatal("empty question should be rejected")
