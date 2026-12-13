@@ -22,6 +22,51 @@ export interface AudioStatus {
   microphone: AudioStreamStatus;
 }
 
+
+interface BackendAudioStreamStatus {
+  Source: string;
+  State: string;
+  SampleRate: number;
+  Channels: number;
+  Format: string;
+  BufferMillis: number;
+  RMS: number;
+  Peak: number;
+  Frames: number;
+  DroppedFrames: number;
+  LastError?: string;
+}
+
+interface BackendAudioStatus {
+  Running: boolean;
+  System: BackendAudioStreamStatus;
+  Microphone: BackendAudioStreamStatus;
+}
+
+function normalizeStream(stream: BackendAudioStreamStatus): AudioStreamStatus {
+  return {
+    source: stream.Source,
+    state: stream.State,
+    sampleRate: stream.SampleRate,
+    channels: stream.Channels,
+    format: stream.Format,
+    bufferMillis: stream.BufferMillis,
+    rms: stream.RMS,
+    peak: stream.Peak,
+    frames: stream.Frames,
+    droppedFrames: stream.DroppedFrames,
+    lastError: stream.LastError,
+  };
+}
+
+function normalizeAudioStatus(status: BackendAudioStatus): AudioStatus {
+  return {
+    running: status.Running,
+    system: normalizeStream(status.System),
+    microphone: normalizeStream(status.Microphone),
+  };
+}
+
 function emptyStream(source: AudioStreamStatus["source"]): AudioStreamStatus {
   return {
     source,
@@ -73,14 +118,15 @@ export const useAppStore = defineStore("app", () => {
 
   async function refreshAudioStatus(): Promise<void> {
     try {
-      audioStatus.value = await AppService.GetAudioStatus();
+      audioStatus.value = normalizeAudioStatus(await AppService.GetAudioStatus() as unknown as BackendAudioStatus);
     } catch (error) {
       audioError.value =
         error instanceof Error ? error.message : "Не удалось получить состояние аудио";
     }
   }
 
-  function updateAudioStatus(status: AudioStatus): void {
+  function updateAudioStatus(payload: AudioStatus | BackendAudioStatus): void {
+    const status = "Running" in payload ? normalizeAudioStatus(payload) : payload;
     audioStatus.value = status;
     if (status.running) {
       audioError.value = "";
