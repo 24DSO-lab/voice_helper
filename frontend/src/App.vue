@@ -44,6 +44,8 @@ function stateClass(state: string): string {
     case "active":
       return "bg-emerald-400/10 text-emerald-300";
     case "starting":
+    case "connecting":
+    case "stopping":
     case "reconnecting":
       return "bg-amber-400/10 text-amber-300";
     case "failed":
@@ -123,8 +125,8 @@ onUnmounted(() => {
         Помощник собеседования
       </h1>
       <p class="mt-4 max-w-2xl text-sm leading-6 text-slate-400 sm:text-base">
-        Локальный захват системного звука и микрофона. Потоки обрабатываются отдельно,
-        а интерфейс получает только состояние и уровни сигнала.
+        Go захватывает системный звук и микрофон раздельно. PCM остаётся внутри backend;
+        интерфейс показывает уровни сигнала и распознанную речь.
       </p>
     </section>
 
