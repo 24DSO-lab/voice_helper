@@ -55,9 +55,9 @@ func TestAudioStatusConversion(t *testing.T) {
 	}
 }
 
-func TestStartAudioCaptureRequiresConsent(t *testing.T) {
+func TestStartAudioCaptureRequiresStartedService(t *testing.T) {
 	service := &AppService{}
-	if err := service.StartAudioCapture(false); err == nil {
-		t.Fatal("StartAudioCapture(false) must reject capture without confirmation")
+	if err := service.StartAudioCapture(); err == nil || err.Error() != "audio service has not started" {
+		t.Fatalf("StartAudioCapture() error = %v, want service-not-started error", err)
 	}
 }
