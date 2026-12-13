@@ -300,11 +300,7 @@ func (e *wasapiEngine) readStream(ctx context.Context, source Source, stream *wa
 				chunkFrames := int64(samples / channels)
 				frames += chunkFrames
 
-				frame := Frame{
-					Source: source, SampleRate: sampleRate, Channels: channels,
-					CapturedAt: time.Now(), Data: append([]byte(nil), buffer[:n]...),
-				}
-				if !e.sendFrame(source, frame) {
+				if !e.sendFrame(source, sampleRate, channels, buffer[:n]) {
 					droppedFrames += chunkFrames
 				}
 			}
@@ -322,12 +318,24 @@ func (e *wasapiEngine) readStream(ctx context.Context, source Source, stream *wa
 	return ctx.Err()
 }
 
-func (e *wasapiEngine) sendFrame(source Source, frame Frame) bool {
+func (e *wasapiEngine) sendFrame(source Source, sampleRate, channels int, pcm []byte) bool {
 	var frames chan Frame
 	if source == SourceSystem {
 		frames = e.systemFrames
 	} else {
 		frames = e.microphoneFrames
+	}
+
+	// Avoid allocating a PCM copy when the bounded queue is already full.
+	// Each source has exactly one producer, so a non-full queue cannot become
+	// fuller between this check and the non-blocking send.
+	if len(frames) == cap(frames) {
+		return false
+	}
+
+	frame := Frame{
+		Source: source, SampleRate: sampleRate, Channels: channels,
+		CapturedAt: time.Now(), Data: append([]byte(nil), pcm...),
 	}
 	select {
 	case frames <- frame:
