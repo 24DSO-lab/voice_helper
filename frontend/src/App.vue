@@ -21,6 +21,7 @@ const {
   isStoppingAudio,
   audioError,
   transcriptionStatus,
+  llmStatus,
   transcript,
   detectedQuestions,
   isStartingTranscription,
@@ -90,6 +91,7 @@ onMounted(() => {
   void appStore.checkBackend();
   void appStore.refreshAudioStatus();
   void appStore.refreshTranscriptionStatus();
+  void appStore.refreshLLMStatus();
 });
 
 onUnmounted(() => {
@@ -172,6 +174,33 @@ onUnmounted(() => {
       <p v-if="audioError" class="mt-3 rounded-lg border border-rose-400/20 bg-rose-400/10 px-3 py-2 text-xs text-rose-300" role="alert">
         {{ audioError }}
       </p>
+    </section>
+
+    <section class="mt-4 rounded-2xl border border-white/10 bg-slate-900/60 p-5" aria-label="Конфигурация языковой модели">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-100">Языковая модель (LLM)</h2>
+          <p class="mt-1 text-xs text-slate-500">Настройка через переменные окружения Go</p>
+        </div>
+        <span
+          class="rounded-full px-2.5 py-1 text-[11px]"
+          :class="llmStatus.state === 'configured' ? 'bg-emerald-400/10 text-emerald-300' : llmStatus.state === 'invalid' ? 'bg-rose-400/10 text-rose-300' : 'bg-slate-800 text-slate-400'"
+          role="status"
+          aria-live="polite"
+        >
+          {{ llmStatus.state === "configured" ? "Настроена" : llmStatus.state === "invalid" ? "Ошибка конфигурации" : "Не настроена" }}
+        </span>
+      </div>
+      <div class="mt-3 grid gap-2 text-xs text-slate-400 sm:grid-cols-2">
+        <p>Провайдер: <span class="text-slate-200">{{ llmStatus.provider }}</span></p>
+        <p>Модель: <span class="text-slate-200">{{ llmStatus.model || "не выбрана" }}</span></p>
+        <p v-if="llmStatus.baseUrl" class="sm:col-span-2 break-all">Endpoint: <span class="text-slate-200">{{ llmStatus.baseUrl }}</span></p>
+      </div>
+      <p class="mt-3 text-xs leading-5 text-slate-500">
+        Передача вопросов и контекста в LLM пока выключена. Настройка провайдера сама по себе не отправляет данные.
+        API-ключ остаётся в Go backend и не передаётся интерфейсу.
+      </p>
+      <p v-if="llmStatus.error" class="mt-3 text-xs text-rose-300" role="alert">{{ llmStatus.error }}</p>
     </section>
 
     <section class="mt-4 grid gap-4 md:grid-cols-2" aria-label="Состояние аудиопотоков">
