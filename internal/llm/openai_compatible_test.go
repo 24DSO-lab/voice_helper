@@ -237,3 +237,27 @@ func TestNewProviderRejectsUnboundedConfiguration(t *testing.T) {
 		})
 	}
 }
+
+func TestCompleteHonorsConfiguredTimeout(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-time.After(200 * time.Millisecond):
+			_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"late"}}]}`))
+		}
+	}))
+	defer server.Close()
+
+	provider := testProvider(t, server, func(cfg *OpenAICompatibleConfig) {
+		cfg.Timeout = 20 * time.Millisecond
+	})
+	started := time.Now()
+	_, err := provider.Complete(context.Background(), []Message{{Role: "user", Content: "hello"}})
+	if err == nil {
+		t.Fatal("Complete() error = nil, want timeout error")
+	}
+	if time.Since(started) > 150*time.Millisecond {
+		t.Fatalf("Complete() exceeded expected timeout window: %s", time.Since(started))
+	}
+}
