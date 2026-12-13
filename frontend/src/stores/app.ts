@@ -22,6 +22,22 @@ export interface AudioStatus {
   microphone: AudioStreamStatus;
 }
 
+export interface TranscriptionStatus {
+  state: "stopped" | "connecting" | "active" | "stopping" | "failed" | string;
+  provider: string;
+  source: "system" | string;
+  error?: string;
+}
+
+export interface TranscriptEvent {
+  source: "system" | string;
+  text: string;
+  isFinal: boolean;
+  speechFinal: boolean;
+  start: number;
+  duration: number;
+}
+
 
 interface BackendAudioStreamStatus {
   Source: string;
@@ -98,6 +114,13 @@ export const useAppStore = defineStore("app", () => {
   const isStartingAudio = ref(false);
   const isStoppingAudio = ref(false);
   const audioError = ref("");
+  const transcriptionStatus = ref<TranscriptionStatus>({
+    state: "stopped", provider: "Deepgram Nova-3", source: "system",
+  });
+  const transcript = ref<TranscriptEvent[]>([]);
+  const isStartingTranscription = ref(false);
+  const isStoppingTranscription = ref(false);
+  const transcriptionError = ref("");
 
   async function checkBackend(): Promise<void> {
     isChecking.value = true;
@@ -130,6 +153,59 @@ export const useAppStore = defineStore("app", () => {
     audioStatus.value = status;
     if (status.running) {
       audioError.value = "";
+    }
+  }
+
+  async function refreshTranscriptionStatus(): Promise<void> {
+    try {
+      transcriptionStatus.value = await AppService.GetTranscriptionStatus() as unknown as TranscriptionStatus;
+      transcriptionError.value = transcriptionStatus.value.error ?? "";
+    } catch (error) {
+      transcriptionError.value = error instanceof Error ? error.message : "Не удалось получить состояние транскрипции";
+    }
+  }
+
+  function updateTranscriptionStatus(status: TranscriptionStatus): void {
+    transcriptionStatus.value = status;
+    transcriptionError.value = status.error ?? "";
+  }
+
+  function addTranscriptEvent(event: TranscriptEvent): void {
+    if (!event.text.trim()) return;
+    if (!event.isFinal && transcript.value.length > 0) {
+      const last = transcript.value[transcript.value.length - 1];
+      if (!last.isFinal && last.source === event.source) {
+        transcript.value[transcript.value.length - 1] = event;
+        return;
+      }
+    }
+    transcript.value.push(event);
+    if (transcript.value.length > 200) transcript.value.shift();
+  }
+
+  async function startTranscription(): Promise<void> {
+    isStartingTranscription.value = true;
+    transcriptionError.value = "";
+    try {
+      await AppService.StartTranscription();
+      await refreshTranscriptionStatus();
+    } catch (error) {
+      transcriptionError.value = error instanceof Error ? error.message : "Не удалось запустить транскрипцию";
+      await refreshTranscriptionStatus();
+    } finally {
+      isStartingTranscription.value = false;
+    }
+  }
+
+  async function stopTranscription(): Promise<void> {
+    isStoppingTranscription.value = true;
+    try {
+      await AppService.StopTranscription();
+      await refreshTranscriptionStatus();
+    } catch (error) {
+      transcriptionError.value = error instanceof Error ? error.message : "Не удалось остановить транскрипцию";
+    } finally {
+      isStoppingTranscription.value = false;
     }
   }
 
@@ -170,10 +246,20 @@ export const useAppStore = defineStore("app", () => {
     isStartingAudio,
     isStoppingAudio,
     audioError,
+    transcriptionStatus,
+    transcript,
+    isStartingTranscription,
+    isStoppingTranscription,
+    transcriptionError,
     checkBackend,
     refreshAudioStatus,
     updateAudioStatus,
     startAudioCapture,
     stopAudioCapture,
+    refreshTranscriptionStatus,
+    updateTranscriptionStatus,
+    addTranscriptEvent,
+    startTranscription,
+    stopTranscription,
   };
 });
