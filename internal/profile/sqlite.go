@@ -14,6 +14,9 @@ func NewSQLiteStore(db *sql.DB) (*SQLiteStore, error) {
 	if db == nil {
 		return nil, errors.New("profile database is required")
 	}
+	if _, err := db.Exec("PRAGMA secure_delete = ON"); err != nil {
+		return nil, err
+	}
 	if _, err := db.Exec(`
 		CREATE TABLE IF NOT EXISTS candidate_profile (
 			id INTEGER PRIMARY KEY CHECK (id = 1),
