@@ -74,8 +74,18 @@ func (e *wasapiEngine) Start(parent context.Context) error {
 		e.runStream(ctx, SourceMicrophone, "", 1)
 	}()
 
+	workersDone := make(chan struct{})
 	go func() {
-		<-ctx.Done()
+		workers.Wait()
+		close(workersDone)
+	}()
+
+	go func() {
+		select {
+		case <-ctx.Done():
+		case <-workersDone:
+			cancel()
+		}
 		workers.Wait()
 		e.mu.Lock()
 		e.snapshot.Running = false
