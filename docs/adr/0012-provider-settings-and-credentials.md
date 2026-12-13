@@ -45,10 +45,10 @@ Deepgram remains Nova-3 with Russian language and system-audio-only streaming. T
 
 ## Implementation
 
-- [ ] Add persistent non-secret provider settings and keyring-backed credential storage.
-- [ ] Add Wails methods to read status, save settings/credentials, and clear credentials without returning secrets.
-- [ ] Add Russian-language provider settings UI with restart notice and data-flow disclosure.
-- [ ] Document migration/fallback behavior and credential storage.
+- [x] Add persistent non-secret provider settings and keyring-backed credential storage.
+- [x] Add Wails methods to read status, save settings/credentials, and clear credentials without returning secrets.
+- [x] Add Russian-language provider settings UI with restart notice and data-flow disclosure.
+- [x] Document migration/fallback behavior and credential storage.
 
 ## Acceptance criteria
 
