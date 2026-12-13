@@ -42,6 +42,8 @@ Status describes the current state of the decision and its implementation. Use t
 | --- | --- | --- |
 | [0001](0001-adopt-adr-process.md) | Adopt ADRs as the architecture decision and implementation tracking process | Accepted |
 | [0002](0002-application-technology-stack.md) | Application technology stack | Accepted |
+| [0003](0003-modular-monolith-architecture.md) | Use a modular monolith for application architecture | Accepted |
+| [0004](0004-wasapi-audio-capture-architecture.md) | Capture system audio and microphone as independent Go-managed streams | Accepted |
 
 ## ADR template
 
