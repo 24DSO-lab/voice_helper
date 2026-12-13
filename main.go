@@ -13,16 +13,19 @@ import (
 var frontendAssets embed.FS
 
 func main() {
+	service := &AppService{}
 	app := application.New(application.Options{
 		Name:        "Voice Helper",
 		Description: "Desktop assistant for interview preparation",
 		Services: []application.Service{
-			application.NewService(&AppService{}),
+			application.NewService(service),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(frontendAssets),
 		},
 	})
+
+	service.app = app
 
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "Voice Helper",
