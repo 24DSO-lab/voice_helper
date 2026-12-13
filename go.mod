@@ -6,6 +6,7 @@ require (
 	github.com/coder/websocket v1.8.14
 	github.com/gen2brain/wasapi v0.1.1
 	github.com/wailsapp/wails/v3 v3.0.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
