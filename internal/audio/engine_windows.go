@@ -189,6 +189,8 @@ func (e *wasapiEngine) runStream(ctx context.Context, source Source, deviceID st
 		if isRecoverableDeviceError(err) {
 			e.updateStream(source, func(status *StreamStatus) {
 				status.State = StateReconnecting
+				status.RMS = 0
+				status.Peak = 0
 				status.LastError = err.Error()
 			})
 			if !waitForRetry(ctx, retryDelay) {
