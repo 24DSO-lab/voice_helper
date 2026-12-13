@@ -97,6 +97,12 @@ type LLMHintEvent struct {
 	Text string `json:"text"`
 }
 
+type CandidateProfile struct {
+	ResumeText string `json:"resumeText"`
+	VacancyText string `json:"vacancyText"`
+	UpdatedAt string `json:"updatedAt,omitempty"`
+}
+
 func (s *AppService) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	s.mu.Lock()
 	s.ctx = ctx
@@ -134,19 +140,31 @@ func (s *AppService) initializeProfileStorage() {
 }
 
 // GetCandidateProfile returns the locally stored resume and vacancy text.
-func (s *AppService) GetCandidateProfile() (profile.Profile, error) {
+func (s *AppService) GetCandidateProfile() (CandidateProfile, error) {
 	s.mu.RLock()
 	store := s.profileStore
 	s.mu.RUnlock()
 	if store == nil {
-		return profile.Profile{}, errors.New("profile storage is unavailable")
+		return CandidateProfile{}, errors.New("profile storage is unavailable")
 	}
-	return store.Get()
+	candidate, err := store.Get()
+	if err != nil {
+		return CandidateProfile{}, err
+	}
+	return CandidateProfile{
+		ResumeText: candidate.ResumeText,
+		VacancyText: candidate.VacancyText,
+		UpdatedAt: candidate.UpdatedAt,
+	}, nil
 }
 
 // SaveCandidateProfile stores the candidate-provided resume and vacancy text locally.
-func (s *AppService) SaveCandidateProfile(candidate profile.Profile) error {
-	if err := candidate.Validate(); err != nil {
+func (s *AppService) SaveCandidateProfile(candidate CandidateProfile) error {
+	profileData := profile.Profile{
+		ResumeText: candidate.ResumeText,
+		VacancyText: candidate.VacancyText,
+	}
+	if err := profileData.Validate(); err != nil {
 		return err
 	}
 	s.mu.RLock()
@@ -155,7 +173,7 @@ func (s *AppService) SaveCandidateProfile(candidate profile.Profile) error {
 	if store == nil {
 		return errors.New("profile storage is unavailable")
 	}
-	return store.Save(candidate)
+	return store.Save(profileData)
 }
 
 // ClearCandidateProfile deletes the locally stored candidate profile.
