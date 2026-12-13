@@ -22,7 +22,7 @@ When an OpenAI-compatible provider is configured, LLM hints can be enabled separ
 
 ## Candidate profile
 
-The profile editor stores one resume and one target vacancy as text in `%LOCALAPPDATA%\\Voice Helper\\profile.db` using SQLite. Text can be pasted or imported from plain-text `.txt` files (maximum 100 KB per field). PDF and DOCX extraction are not supported yet. The local database is not encrypted by the application; access is governed by the current Windows user account. The profile is not sent to any provider while LLM hints are disabled. When hints are enabled, up to 6,000 runes of resume text and 4,000 runes of vacancy text may be included with a detected question. The profile can be cleared from the UI.
+The profile editor stores one resume and one target vacancy as text in `%LOCALAPPDATA%\Voice Helper\profile.db` using SQLite. Text can be pasted or imported from plain-text `.txt` files (maximum 100 KB per field). PDF and DOCX extraction are not supported yet. The local database is not encrypted by the application; access is governed by the current Windows user account. The profile is not sent to any provider while LLM hints are disabled. When hints are enabled, up to 6,000 runes of resume text and 4,000 runes of vacancy text may be included with a detected question. The profile can be cleared from the UI.
 
 The OpenAI-compatible LLM provider can be configured through Go process environment variables:
 - `LLM_BASE_URL` and `LLM_MODEL` are required together to mark the provider configured.
