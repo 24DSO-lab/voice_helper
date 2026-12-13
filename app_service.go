@@ -431,6 +431,9 @@ func (s *AppService) StartTranscription() error {
 		}
 		s.mu.Unlock()
 		s.publishTranscriptionStatus()
+		if state == "failed" || state == "stopped" {
+			_ = s.DisableLLMGeneration()
+		}
 	})
 
 	s.mu.Lock()
