@@ -26,7 +26,6 @@ export interface LLMStatus {
   state: "unconfigured" | "configured" | "invalid" | string;
   provider: string;
   model?: string;
-  baseUrl?: string;
   transmissionEnabled: boolean;
   error?: string;
 }
