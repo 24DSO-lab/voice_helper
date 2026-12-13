@@ -145,11 +145,19 @@ func ApplyToEnvironment() error {
 		_ = os.Setenv("LLM_ALLOW_INSECURE_LOCAL_HTTP", strconv.FormatBool(settings.LLMAllowInsecureLocalHTTP))
 		_ = os.Setenv("DEEPGRAM_ENDPOINTING", strconv.Itoa(settings.DeepgramEndpointing))
 	}
-	if value, err := keyring.Get(keyringService, llmKeyID); err == nil {
-		_ = os.Setenv("LLM_API_KEY", value)
-	}
-	if value, err := keyring.Get(keyringService, deepgramKeyID); err == nil {
-		_ = os.Setenv("DEEPGRAM_API_KEY", value)
-	}
 	return nil
+}
+
+func LLMAPIKey() string {
+	if value, err := keyring.Get(keyringService, llmKeyID); err == nil {
+		return value
+	}
+	return os.Getenv("LLM_API_KEY")
+}
+
+func DeepgramAPIKey() string {
+	if value, err := keyring.Get(keyringService, deepgramKeyID); err == nil {
+		return value
+	}
+	return os.Getenv("DEEPGRAM_API_KEY")
 }
