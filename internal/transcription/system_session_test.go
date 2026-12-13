@@ -53,10 +53,10 @@ func TestSystemSessionSendsOnlySystemFrames(t *testing.T) {
 
 	connection := newFakeStreamConnection()
 	states := make(chan string, 4)
-	session := newSystemSession(frames, DeepgramConfig{APIKey: "test"}, func(TranscriptResult) {}, func(state, _ string) {
-		states <- state
-	}, func(context.Context, DeepgramConfig) (streamConnection, error) {
+	session := newSystemSession(frames, DeepgramConfig{APIKey: "test"}, func(context.Context, DeepgramConfig) (streamConnection, error) {
 		return connection, nil
+	}, func(TranscriptResult) {}, func(state, _ string) {
+		states <- state
 	})
 	if err := session.Start(context.Background()); err != nil {
 		t.Fatal(err)
@@ -100,7 +100,7 @@ func TestSystemSessionSendsOnlySystemFrames(t *testing.T) {
 }
 
 func TestSystemSessionRequiresAPIKey(t *testing.T) {
-	session := newSystemSession(make(chan audio.Frame), DeepgramConfig{}, nil, nil, nil, func(context.Context, DeepgramConfig) (streamConnection, error) {
+	session := newSystemSession(make(chan audio.Frame), DeepgramConfig{}, func(context.Context, DeepgramConfig) (streamConnection, error) {
 		t.Fatal("connection factory must not be called without an API key")
 		return nil, nil
 	})
