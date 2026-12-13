@@ -44,4 +44,4 @@ tasks:
     summary: Run the Windows desktop application
     platforms: [windows]
     cmds:
-      - .\voice_helper.exe
+      - ./voice_helper.exe
