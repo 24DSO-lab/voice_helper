@@ -20,6 +20,7 @@ const (
 	maxRequestTimeout     = 2 * time.Minute
 	defaultMaxResponse    = 1 << 20
 	maxConfiguredResponse = 4 << 20
+	maxRequestBytes       = 1 << 20
 	defaultMaxTokens      = 256
 	maxConfiguredTokens   = 4096
 	maxTemperature        = 2.0
@@ -155,6 +156,9 @@ func (p *OpenAICompatibleProvider) Complete(ctx context.Context, messages []Mess
 	})
 	if err != nil {
 		return "", errors.New("could not encode LLM request")
+	}
+	if len(payload) > maxRequestBytes {
+		return "", errors.New("LLM request exceeded the configured size limit")
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.endpoint, bytes.NewReader(payload))
