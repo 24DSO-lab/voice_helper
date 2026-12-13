@@ -1,0 +1,7 @@
+/frontend/node_modules/
+/frontend/dist/*
+!/frontend/dist/.gitkeep
+/frontend/bindings/
+/voice_helper.exe
+*.syso
+.DS_Store

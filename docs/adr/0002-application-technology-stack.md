@@ -1,6 +1,6 @@
 # ADR-0002: Application technology stack
 
-- **Status:** Accepted
+- **Status:** In Progress
 - **Date:** 2026-12-13
 - **Deciders:** Project maintainers
 - **Related:** [ADR-0001](0001-adopt-adr-process.md)
@@ -23,8 +23,8 @@ Use the following technology stack for the Windows MVP:
 
 | Area | Selected technology |
 | --- | --- |
-| Desktop framework | Wails v3 |
-| Backend and native integration | Go |
+| Desktop framework | Wails v3.0.0 |
+| Backend and native integration | Go 1.27.5 |
 | Frontend framework | Vue 3 |
 | Frontend language | TypeScript |
 | Vue API style | Composition API |
@@ -38,11 +38,13 @@ Use the following technology stack for the Windows MVP:
 | Local persistence | SQLite |
 | Backend/frontend communication | Wails bindings and events |
 
+Wails v3 requires Go 1.26 or newer; the project pins Go 1.27.5 as its toolchain baseline. The Go version is declared in `go.mod`.
+
 Audio capture and audio stream management belong in Go. System audio and microphone input remain separate streams. The frontend is responsible for presentation and user interaction, not continuous PCM transport or native audio capture.
 
 The application follows a Modular Monolith approach. Concrete STT and LLM providers must be replaceable behind application-owned interfaces.
 
-This ADR records the agreed technology direction, not exact dependency versions. Pin versions when establishing the application scaffold and validate compatibility against the current Wails v3 and platform documentation at that time. Do not infer or invent version numbers from this ADR.
+Other dependency versions are pinned in their respective manifests and should be upgraded deliberately, with compatibility checks and tests.
 
 ## Consequences
 
@@ -51,28 +53,30 @@ This ADR records the agreed technology direction, not exact dependency versions.
 - The frontend can evolve independently of audio capture and provider implementations.
 - Separate audio streams make diagnostics and source attribution easier.
 - Provider boundaries reduce coupling to a particular STT or LLM vendor.
+- A precise Go toolchain baseline makes local and CI builds more reproducible.
 
 ### Negative / trade-offs
 - Windows-specific audio code requires platform-specific implementation and testing.
 - Wails v3 and WebView2 introduce framework/runtime compatibility considerations.
+- The project requires Go 1.27.5 to build with the declared toolchain baseline.
 - Streaming STT and LLM integrations require careful handling of latency, cancellation, reconnects, and credentials.
 
 ### Follow-up
 - Validate simultaneous WASAPI Loopback and WASAPI Capture in a focused technical spike.
-- Select and document concrete provider APIs and dependency versions in implementation-specific decisions when those choices are made.
+- Select and document concrete provider APIs in implementation-specific decisions when those choices are made.
 - Keep API secrets out of source code and desktop bundles; evaluate a backend/API gateway for production distribution.
 - Do not persist raw audio by default. Make any recording behavior explicit and transparent.
 
 ## Implementation
 
-- [ ] Create the Wails v3 + Go + Vue 3 + TypeScript application scaffold.
+- [x] Create the Wails v3 + Go 1.27.5 + Vue 3 + TypeScript application scaffold.
 - [ ] Implement and validate concurrent system-audio and microphone capture.
 - [ ] Add provider interfaces and streaming STT integration.
 - [ ] Add LLM integration and local profile/context persistence.
 
 ## Acceptance criteria
 
-- [ ] The application builds and launches on a supported Windows 10/11 environment.
+- [ ] The application builds and launches on a supported Windows 10/11 environment using Go 1.27.5.
 - [ ] System audio and microphone can be captured concurrently as separate streams.
 - [ ] Audio capture and stream management run in Go, not in the Vue frontend.
 - [ ] STT and LLM provider implementations are isolated behind replaceable interfaces.
@@ -80,4 +84,4 @@ This ADR records the agreed technology direction, not exact dependency versions.
 
 ## Verification
 
-The stack is an accepted project direction. Implementation acceptance criteria remain unchecked until the corresponding application code exists and has been tested. No application build or runtime test is claimed by this ADR.
+The initial scaffold has been added on branch `feat/wails-vue-scaffold`: Wails v3 application entry point, a Go health-check service and unit test, Vue 3 + TypeScript + Pinia + Tailwind CSS frontend, typed binding generation, and Windows development/build tasks. Go 1.27.5 is the declared toolchain baseline. The Go test and Windows build/launch have not yet been executed in a Windows environment. Acceptance criteria remain unchecked until those checks are performed.

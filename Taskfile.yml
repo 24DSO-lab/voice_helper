@@ -1,0 +1,47 @@
+version: '3'
+
+tasks:
+  install:frontend:deps:
+    summary: Install frontend dependencies
+    dir: frontend
+    sources:
+      - package.json
+    generates:
+      - node_modules/.package-lock.json
+    cmds:
+      - npm install
+
+  dev:frontend:
+    summary: Run the Vite development server
+    dir: frontend
+    deps:
+      - task: install:frontend:deps
+    cmds:
+      - npm run dev
+
+  generate:bindings:
+    summary: Generate typed Go-to-TypeScript bindings
+    cmds:
+      - go mod tidy
+      - wails3 generate bindings -clean=true -ts
+
+  build:frontend:
+    summary: Build the Vue frontend
+    dir: frontend
+    deps:
+      - task: install:frontend:deps
+    cmds:
+      - npm run build
+
+  build:
+    summary: Build the desktop application
+    cmds:
+      - task: generate:bindings
+      - task: build:frontend
+      - go build -o voice_helper.exe .
+
+  run:
+    summary: Run the Windows desktop application
+    platforms: [windows]
+    cmds:
+      - .\voice_helper.exe
