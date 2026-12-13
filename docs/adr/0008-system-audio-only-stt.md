@@ -1,6 +1,6 @@
 # ADR-0008: Transcribe system audio only in the MVP
 
-- **Status:** Accepted
+- **Status:** In Progress
 - **Date:** 2026-12-13
 - **Deciders:** Project maintainers
 - **Related:** [ADR-0004](0004-wasapi-audio-capture-architecture.md), [ADR-0005](0005-go-audio-engine-lifecycle.md), [ADR-0006](0006-go-streaming-transcription-pipeline.md), [ADR-0007](0007-deepgram-nova3-multilingual.md)
@@ -52,11 +52,11 @@ This ADR supersedes ADR-0007 only where it specifies two simultaneous provider s
 
 ## Implementation
 
-- [ ] Add a Go coordinator that consumes only system-audio frames and connects them to the Deepgram adapter.
-- [ ] Leave microphone capture and local signal diagnostics unchanged.
-- [ ] Ensure microphone frames are never passed to a cloud STT provider.
-- [ ] Expose STT enable/disable state and active system-audio transmission status to the UI.
-- [ ] Document that Deepgram receives system audio only.
+- [x] Add a Go coordinator that consumes only system-audio frames and connects them to the Deepgram adapter.
+- [x] Leave microphone capture and local signal diagnostics unchanged.
+- [x] Ensure microphone frames are never passed to a cloud STT provider; add a source-filtering unit test.
+- [x] Expose explicit STT enable/disable controls, transcript events, and transmission status to the UI.
+- [x] Document that Deepgram receives system audio only.
 
 ## Acceptance criteria
 
@@ -69,4 +69,4 @@ This ADR supersedes ADR-0007 only where it specifies two simultaneous provider s
 
 ## Verification
 
-Decision recorded. Implementation and runtime verification are pending.
+Coordinator, explicit Go service controls, frontend status/transcript display, and source-filtering test have been added on the implementation branch. CI and runtime verification are pending.
