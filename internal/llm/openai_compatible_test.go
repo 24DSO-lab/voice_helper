@@ -259,3 +259,18 @@ func TestCompleteHonorsConfiguredTimeout(t *testing.T) {
 		t.Fatalf("Complete() error = %v, want context deadline exceeded", err)
 	}
 }
+
+func TestCompleteRejectsOversizedRequestBeforeNetworkCall(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("server must not be called for oversized request")
+	}))
+	defer server.Close()
+
+	provider := testProvider(t, server, nil)
+	_, err := provider.Complete(context.Background(), []Message{{
+		Role: "user", Content: strings.Repeat("x", maxRequestBytes),
+	}})
+	if err == nil || !strings.Contains(err.Error(), "request size limit") {
+		t.Fatalf("Complete() error = %v, want request size limit error", err)
+	}
+}
