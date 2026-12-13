@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/24dso-lab/voice_helper/internal/audio"
@@ -35,8 +37,11 @@ type SystemSession struct {
 	onText func(TranscriptResult)
 	onState func(string, string)
 
+	mu sync.Mutex
 	cancel context.CancelFunc
-	done   chan struct{}
+	done chan struct{}
+	started bool
+	stopped bool
 }
 
 func NewSystemSession(frames <-chan audio.Frame, config DeepgramConfig, onText func(TranscriptResult), onState func(string, string)) *SystemSession {
@@ -51,14 +56,21 @@ func (s *SystemSession) Start(parent context.Context) error {
 	if s.frames == nil {
 		return errors.New("system audio frame stream is unavailable")
 	}
-	if s.config.APIKey == "" {
+	if strings.TrimSpace(s.config.APIKey) == "" {
 		return ErrMissingDeepgramAPIKey
 	}
 	if parent == nil {
 		parent = context.Background()
 	}
+	s.mu.Lock()
+	if s.started || s.stopped {
+		s.mu.Unlock()
+		return errors.New("transcription session can only be started once")
+	}
+	s.started = true
 	ctx, cancel := context.WithCancel(parent)
 	s.cancel = cancel
+	s.mu.Unlock()
 	s.setState("connecting", "")
 	go func() {
 		defer close(s.done)
@@ -73,11 +85,17 @@ func (s *SystemSession) Start(parent context.Context) error {
 }
 
 func (s *SystemSession) Stop() {
-	if s.cancel == nil {
-		return
+	s.mu.Lock()
+	s.stopped = true
+	if s.cancel != nil {
+		s.cancel()
 	}
-	s.cancel()
-	<-s.done
+	started := s.started
+	done := s.done
+	s.mu.Unlock()
+	if started {
+		<-done
+	}
 }
 
 func (s *SystemSession) run(ctx context.Context) error {
