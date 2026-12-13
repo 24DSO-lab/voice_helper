@@ -65,8 +65,11 @@ func (c Config) normalized() Config {
 	if c.InitialRetryDelay <= 0 {
 		c.InitialRetryDelay = defaults.InitialRetryDelay
 	}
-	if c.MaxRetryDelay < c.InitialRetryDelay {
+	if c.MaxRetryDelay <= 0 {
 		c.MaxRetryDelay = defaults.MaxRetryDelay
+	}
+	if c.MaxRetryDelay < c.InitialRetryDelay {
+		c.MaxRetryDelay = c.InitialRetryDelay
 	}
 	return c
 }
