@@ -32,7 +32,7 @@ Deepgram streaming results distinguish is_final (a finalized segment) from speec
 
 ## Privacy and credentials
 
-- Cloud STT transmits both selected audio streams to Deepgram. Before enabling it in the application, the UI and documentation must clearly disclose this external processing and obtain explicit confirmation distinct from merely enabling local audio capture.
+- Cloud STT transmits both selected audio streams to Deepgram. The UI and documentation must clearly disclose this external processing. This internal deployment assumes participant authorization is obtained outside the application; do not add a runtime consent confirmation.
 - Do not persist audio or transcripts by default.
 - Never put the Deepgram API key in Vue, frontend environment variables, source control, logs, or the packaged executable.
 - The development integration must read the key from a Go process environment variable (for example, DEEPGRAM_API_KEY) and fail closed with a clear status when it is absent. A production credential-provisioning/OS-protected storage design is a separate follow-up; a key embedded in a desktop client is not an acceptable production distribution model.
@@ -47,7 +47,7 @@ Deepgram streaming results distinguish is_final (a finalized segment) from speec
 
 ### Negative / trade-offs
 - The feature requires internet access and incurs usage charges for both simultaneous streams.
-- Audio leaves the device; explicit notice and consent are mandatory before provider sessions start.
+- Audio leaves the device; the application must clearly disclose active transmission. Participant authorization is managed outside the application.
 - Provider endpointing and language detection must be validated on actual interview audio.
 - The desktop development environment needs a securely supplied API key. Environment variables are for local development only, not a production secret-distribution solution.
 
@@ -57,7 +57,7 @@ Deepgram streaming results distinguish is_final (a finalized segment) from speec
 - [ ] Start one independently cancellable Deepgram session for each source.
 - [ ] Parse interim, finalized-segment, and speech-endpoint events; assemble per-source utterances.
 - [ ] Expose text/status events through Wails; never expose PCM or credentials to Vue.
-- [ ] Add separate explicit cloud-STT disclosure/consent and active-transmission status in the UI.
+- [ ] Add cloud-STT disclosure and active-transmission status in the UI (without a runtime consent prompt).
 - [ ] Add configuration validation, bounded reconnect/backoff, and provider error reporting.
 - [ ] Test with Russian and English speech, code-switching, silence, simultaneous sources, disconnects, and long sessions.
 - [ ] Document local development key setup and production credential limitations.
@@ -69,7 +69,7 @@ Deepgram streaming results distinguish is_final (a finalized segment) from speec
 - [ ] Provider failure or network loss never stops the Audio Engine.
 - [ ] Stop/cancellation closes both WebSocket sessions promptly.
 - [ ] No audio or transcript is persisted by default.
-- [ ] External transmission is off until the user explicitly enables STT and confirms disclosure/consent.
+- [ ] External transmission is off until the user explicitly enables STT; the UI clearly indicates when audio is being sent. Participant authorization is managed outside the application.
 - [ ] No API key is present in frontend assets, source control, logs, or the packaged application.
 
 ## References

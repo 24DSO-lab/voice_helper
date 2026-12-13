@@ -43,7 +43,7 @@ Add a focused `internal/transcription` module and keep the provider behind a sma
 - Cancel and close provider sessions when capture stops, on context cancellation, or after a terminal provider error. A failed transcription session must not stop audio capture.
 - Use bounded outbound queues and report dropped audio/connection errors; never block WASAPI reads on network I/O.
 - Keep credentials in Go-side configuration/OS-protected storage. Never expose them to Vue or log them.
-- Make external transmission explicit in product copy/settings and obtain participant notice/consent before audio is sent to the provider. The current local-only privacy statement must be updated before enabling cloud STT.
+- Make external transmission explicit in product copy/settings before audio is sent to the provider. Participant notices and permissions are handled outside the application for this internally authorized deployment; do not add a runtime consent prompt. The current local-only privacy statement must be updated before enabling cloud STT.
 
 No provider has been selected in this ADR. The first adapter requires a separate provider decision and a representative Russian/English quality and latency evaluation before production use.
 
@@ -58,7 +58,7 @@ No provider has been selected in this ADR. The first adapter requires a separate
 ### Negative / trade-offs
 - Two provider sessions may increase network usage and transcription cost.
 - Format conversion, reconnect behavior, turn/utterance assembly, and source-specific error states add complexity.
-- Cloud transcription transmits interview audio outside the device and requires explicit disclosure, consent, credential handling, and privacy review.
+- Cloud transcription transmits interview audio outside the device and requires clear disclosure, credential handling, and privacy review. Participant authorization is managed outside the application.
 - A provider may not expose speaker identity or globally ordered events across separate sessions.
 
 ## Implementation plan
@@ -83,7 +83,7 @@ No provider has been selected in this ADR. The first adapter requires a separate
 - [ ] Stop/cancellation closes both provider sessions and their workers promptly.
 - [ ] All queues are bounded; slow network/provider consumers cannot block audio capture or grow memory without bound.
 - [ ] No raw audio or transcript is persisted by default.
-- [ ] External audio transmission is clearly disclosed and requires explicit user consent.
+- [ ] External audio transmission is clearly disclosed; organizational participant authorization is managed outside the application.
 - [ ] API credentials never enter the frontend, logs, source control, or desktop bundle.
 
 ## Verification

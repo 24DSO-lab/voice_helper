@@ -30,7 +30,7 @@ Introduce one Go-owned `internal/audio` module behind a small application-owned 
 - Do not persist audio or transmit it externally.
 - Keep the WASAPI implementation behind the `internal/audio` boundary. The v0.1.1 candidate used by the spike may be used for the initial implementation, but it is not considered a final long-term dependency choice until maintenance review and longer physical soak testing are complete.
 
-The frontend must clearly communicate the capture behavior and require an explicit confirmation that participants have been informed and the necessary consent has been obtained.
+The application does not collect or re-confirm participant consent at runtime. The project is intended for an internally authorized environment where the required participant notices and permissions are handled outside the application. The UI must still make active capture visible; capture starts only after an explicit user action.
 
 ## Consequences
 
@@ -54,7 +54,7 @@ The frontend must clearly communicate the capture behavior and require an explic
 - [x] Make cancellation close blocked WASAPI reads and wait for worker cleanup.
 - [x] Expose start/stop/status methods through the Wails AppService lifecycle.
 - [x] Publish status updates through Wails events; keep PCM in Go.
-- [x] Add explicit capture controls, participant-consent confirmation, and separate signal meters to the UI.
+- [x] Add explicit capture controls and separate signal meters to the UI; participant authorization is handled outside the application.
 - [x] Document the engine's lifecycle, data flow, recovery, privacy, and current limitations.
 - [x] Pass Windows CI for the complete implementation at the current PR head.
 - [x] Verify desktop launch, concurrent streams, meters, and manual stop/restart on physical Windows hardware.
@@ -65,7 +65,7 @@ The frontend must clearly communicate the capture behavior and require an explic
 
 ## Acceptance criteria
 
-- [x] Capture starts only after explicit user action and consent confirmation.
+- [x] Capture starts only after explicit user action.
 - [x] System and microphone capture remain independent and expose negotiated formats and separate signal levels.
 - [x] A failure or reconnect of one stream does not interrupt the other.
 - [ ] Stop and application shutdown release WASAPI resources and all worker goroutines promptly (manual stop verified; shutdown-under-load still pending).

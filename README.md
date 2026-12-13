@@ -12,7 +12,7 @@ The candidate remains in control of what to say.
 - Go-owned Audio Engine with separate WASAPI Loopback and WASAPI Capture pipelines.
 - Independent stream recovery after endpoint invalidation or temporary absence.
 - Bounded, source-specific Go PCM frame queues for future STT integration.
-- Wails lifecycle integration, explicit start/stop controls, participant-consent confirmation, and separate signal meters.
+- Wails lifecycle integration, explicit start/stop controls, and separate signal meters.
 
 Streaming transcription, question detection, LLM suggestions, and persistence are not implemented. The current Audio Engine does not write audio to disk or send it over the network. The WASAPI v0.1.1 dependency remains an evaluation candidate pending further review and integrated physical soak testing.
 
@@ -72,7 +72,7 @@ wails3 build
 - System audio (WASAPI Loopback) and microphone (WASAPI Capture) must remain independent streams.
 - Raw audio is not persisted or transmitted by the current Audio Engine.
 - Continuous PCM stays in Go and is not passed through Vue/WebView.
-- Capture starts only after explicit user action and participant-consent confirmation.
+- Capture starts only after explicit user action; participant authorization is handled outside the application.
 - External STT/LLM providers will be isolated behind application-owned interfaces.
 - See [Architecture Decision Records](docs/adr/README.md) for accepted project decisions.
 
