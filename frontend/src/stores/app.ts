@@ -133,15 +133,11 @@ export const useAppStore = defineStore("app", () => {
     }
   }
 
-  async function startAudioCapture(consentConfirmed: boolean): Promise<void> {
-    if (!consentConfirmed) {
-      audioError.value = "Перед запуском необходимо подтвердить уведомление участников и согласие.";
-      return;
-    }
+  async function startAudioCapture(): Promise<void> {
     isStartingAudio.value = true;
     audioError.value = "";
     try {
-      await AppService.StartAudioCapture(consentConfirmed);
+      await AppService.StartAudioCapture();
       await refreshAudioStatus();
     } catch (error) {
       audioError.value =
