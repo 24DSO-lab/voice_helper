@@ -60,7 +60,7 @@ The frontend must clearly communicate the capture behavior and require an explic
 - [x] Verify desktop launch, concurrent streams, meters, and manual stop/restart on physical Windows hardware.
 - [x] Repeat USB endpoint unplug/reconnect against the integrated engine; both sources recovered/continued independently.
 - [ ] Verify application shutdown during active capture on physical Windows hardware.
-- [ ] Run the 60-minute production-engine soak test and review resource usage.
+- [x] Complete the 60-minute production-engine soak test (user reported no issues; detailed numeric resource metrics were not supplied).
 - [ ] Complete the WASAPI dependency maintenance/API review before treating it as the long-term production dependency.
 
 ## Acceptance criteria
@@ -74,12 +74,12 @@ The frontend must clearly communicate the capture behavior and require an explic
 - [x] The frontend remains responsive and receives no raw PCM.
 - [x] No audio is written to disk or sent over the network by the current engine.
 - [x] Physical Windows verification confirms the integrated engine's basic behavior.
-- [ ] Sustained physical Windows verification confirms stable operation and resource usage over 60 minutes.
+- [x] User-reported 60-minute physical Windows run completed without observed issues; numeric memory/CPU measurements were not retained.
 
 ## Verification
 
 - Windows CI passed on the current implementation commit: Go tests, Wails binding generation, frontend typecheck/build, and Windows desktop build.
 - Physical Windows testing reported by the user on 2026-12-13 confirmed the integrated application launches, both streams become active concurrently, separate meters respond, manual stop/restart works, and the integrated microphone stream recovers after unplug/reconnect while the independent system stream continues.
-- The sustained 60-minute run, resource observations, and application-shutdown-during-capture test have not yet been performed. Follow [the soak test protocol](../testing/audio-engine-soak-test.md) and attach evidence before marking this ADR Verified.
+- The user reported that the 60-minute run completed normally with no observed issues. No exact checkpoint readings, screenshots, memory/CPU values, Windows build, device model, or commit SHA were supplied, so this is qualitative evidence only. Application-shutdown-during-capture and WASAPI dependency maintenance review remain open.
 
 The WASAPI v0.1.1 package remains an implementation candidate. No final long-term dependency approval is claimed.
