@@ -58,6 +58,14 @@ func (s *SQLiteStore) Save(candidate Profile) error {
 }
 
 func (s *SQLiteStore) Clear() error {
-	_, err := s.db.Exec("DELETE FROM candidate_profile WHERE id = 1")
+	// Secure-delete overwrites deleted cell content before VACUUM compacts
+	// the local database. The database pool is restricted to one connection.
+	if _, err := s.db.Exec("PRAGMA secure_delete = ON"); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec("DELETE FROM candidate_profile WHERE id = 1"); err != nil {
+		return err
+	}
+	_, err := s.db.Exec("VACUUM")
 	return err
 }
