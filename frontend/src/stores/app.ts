@@ -22,6 +22,14 @@ export interface AudioStatus {
   microphone: AudioStreamStatus;
 }
 
+export interface LLMStatus {
+  state: "unconfigured" | "configured" | "invalid" | string;
+  provider: string;
+  model?: string;
+  transmissionEnabled: boolean;
+  error?: string;
+}
+
 export interface TranscriptionStatus {
   state: "stopped" | "connecting" | "active" | "stopping" | "failed" | string;
   provider: string;
@@ -120,6 +128,9 @@ export const useAppStore = defineStore("app", () => {
   const isStartingAudio = ref(false);
   const isStoppingAudio = ref(false);
   const audioError = ref("");
+  const llmStatus = ref<LLMStatus>({
+    state: "unconfigured", provider: "OpenAI-compatible", transmissionEnabled: false,
+  });
   const transcriptionStatus = ref<TranscriptionStatus>({
     state: "stopped", provider: "Deepgram Nova-3", source: "system",
   });
@@ -169,6 +180,17 @@ export const useAppStore = defineStore("app", () => {
       transcriptionError.value = transcriptionStatus.value.error ?? "";
     } catch (error) {
       transcriptionError.value = error instanceof Error ? error.message : "Не удалось получить состояние транскрипции";
+    }
+  }
+
+  async function refreshLLMStatus(): Promise<void> {
+    try {
+      llmStatus.value = await AppService.GetLLMStatus() as unknown as LLMStatus;
+    } catch (error) {
+      llmStatus.value = {
+        state: "invalid", provider: "OpenAI-compatible", transmissionEnabled: false,
+        error: error instanceof Error ? error.message : "Не удалось получить конфигурацию LLM",
+      };
     }
   }
 
@@ -262,6 +284,7 @@ export const useAppStore = defineStore("app", () => {
     isStoppingAudio,
     audioError,
     transcriptionStatus,
+    llmStatus,
     transcript,
     detectedQuestions,
     isStartingTranscription,
@@ -273,6 +296,7 @@ export const useAppStore = defineStore("app", () => {
     startAudioCapture,
     stopAudioCapture,
     refreshTranscriptionStatus,
+    refreshLLMStatus,
     updateTranscriptionStatus,
     addTranscriptEvent,
     addDetectedQuestion,

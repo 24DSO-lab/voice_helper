@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/24dso-lab/voice_helper/internal/audio"
+	"github.com/24dso-lab/voice_helper/internal/llm"
 	"github.com/24dso-lab/voice_helper/internal/questiondetector"
 	"github.com/24dso-lab/voice_helper/internal/transcription"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -25,6 +26,8 @@ type AppService struct {
 	transcriptionStarting bool
 	transcriptionState string
 	transcriptionError string
+	llmProvider llm.Provider
+	llmStatus LLMStatus
 }
 
 type AudioStreamStatus struct {
@@ -69,6 +72,14 @@ type QuestionEvent struct {
 	Reason string `json:"reason"`
 }
 
+type LLMStatus struct {
+	State string `json:"state"`
+	Provider string `json:"provider"`
+	Model string `json:"model,omitempty"`
+	TransmissionEnabled bool `json:"transmissionEnabled"`
+	Error string `json:"error,omitempty"`
+}
+
 func (s *AppService) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	s.mu.Lock()
 	s.ctx = ctx
@@ -76,7 +87,61 @@ func (s *AppService) ServiceStartup(ctx context.Context, _ application.ServiceOp
 		s.transcriptionState = "stopped"
 	}
 	s.mu.Unlock()
+
+	s.loadLLMConfiguration()
 	return nil
+}
+
+func (s *AppService) loadLLMConfiguration() {
+	config, configured, err := llm.LoadOpenAICompatibleConfig(os.Getenv)
+	if err != nil {
+		s.mu.Lock()
+		s.llmProvider = nil
+		s.llmStatus = LLMStatus{
+			State: "invalid", Provider: "OpenAI-compatible",
+			TransmissionEnabled: false, Error: err.Error(),
+		}
+		s.mu.Unlock()
+		return
+	}
+	if !configured {
+		s.mu.Lock()
+		s.llmProvider = nil
+		s.llmStatus = LLMStatus{
+			State: "unconfigured", Provider: "OpenAI-compatible",
+			TransmissionEnabled: false,
+		}
+		s.mu.Unlock()
+		return
+	}
+
+	provider, err := llm.NewOpenAICompatibleProvider(config)
+	if err != nil {
+		s.mu.Lock()
+		s.llmProvider = nil
+		s.llmStatus = LLMStatus{
+			State: "invalid", Provider: "OpenAI-compatible", Model: config.Model,
+			TransmissionEnabled: false, Error: err.Error(),
+		}
+		s.mu.Unlock()
+		return
+	}
+
+	s.mu.Lock()
+	s.llmProvider = provider
+	s.llmStatus = LLMStatus{
+		State: "configured", Provider: "OpenAI-compatible", Model: config.Model,
+		TransmissionEnabled: false,
+	}
+	s.mu.Unlock()
+}
+
+// GetLLMStatus reports non-secret provider configuration. It never returns
+// the API key and does not enable or initiate external LLM requests.
+func (s *AppService) GetLLMStatus() LLMStatus {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.llmStatus
 }
 
 func (s *AppService) ServiceShutdown() error {
