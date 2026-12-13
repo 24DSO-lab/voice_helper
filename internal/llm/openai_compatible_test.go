@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
+	"net/http/httptest"\n\t"math"
 	"strings"
 	"testing"
 	"time"
@@ -219,7 +219,7 @@ func TestNewProviderRejectsUnboundedConfiguration(t *testing.T) {
 		{name: "timeout", mutate: func(cfg *OpenAICompatibleConfig) { cfg.Timeout = 3 * time.Minute }},
 		{name: "response bytes", mutate: func(cfg *OpenAICompatibleConfig) { cfg.MaxResponseBytes = maxConfiguredResponse + 1 }},
 		{name: "max tokens", mutate: func(cfg *OpenAICompatibleConfig) { cfg.MaxTokens = maxConfiguredTokens + 1 }},
-		{name: "not a number temperature", mutate: func(cfg *OpenAICompatibleConfig) { cfg.Temperature = 0.0 / 0.0 }},
+		{name: "not a number temperature", mutate: func(cfg *OpenAICompatibleConfig) { cfg.Temperature = math.NaN() }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
