@@ -143,6 +143,7 @@ func ApplyToEnvironment() error {
 		_ = os.Setenv("LLM_MAX_TOKENS", strconv.Itoa(settings.LLMMaxTokens))
 		_ = os.Setenv("LLM_TEMPERATURE", strconv.FormatFloat(settings.LLMTemperature, 'f', -1, 64))
 		_ = os.Setenv("LLM_ALLOW_INSECURE_LOCAL_HTTP", strconv.FormatBool(settings.LLMAllowInsecureLocalHTTP))
+		_ = os.Setenv("DEEPGRAM_ENDPOINTING", strconv.Itoa(settings.DeepgramEndpointing))
 	}
 	if value, err := keyring.Get(keyringService, llmKeyID); err == nil {
 		_ = os.Setenv("LLM_API_KEY", value)
