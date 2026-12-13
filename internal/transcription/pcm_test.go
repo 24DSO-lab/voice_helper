@@ -191,6 +191,36 @@ func TestAppendInt16ClipsAndHandlesNonFiniteValues(t *testing.T) {
 	}
 }
 
+
+func TestPCMConverterFlushEmitsDelayedTail(t *testing.T) {
+	converter, err := NewPCMConverter(48000, 1, 16000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := float32PCM(make([]float32, 48000)) // one second at 48 kHz.
+	first, err := converter.Convert(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tail, err := converter.Flush()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := (len(first) + len(tail)) / 2; got != 16000 {
+		t.Fatalf("total output samples = %d, want 16000", got)
+	}
+	secondFlush, err := converter.Flush()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(secondFlush) != 0 {
+		t.Fatalf("second Flush() returned %d bytes, want none", len(secondFlush))
+	}
+	if _, err := converter.Convert(float32PCM([]float32{0})); err == nil {
+		t.Fatal("Convert() after Flush() error = nil, want error")
+	}
+}
+
 func TestPCMConverterRetainsOnlyBoundedFilterHistory(t *testing.T) {
 	converter, err := NewPCMConverter(48000, 1, 16000)
 	if err != nil {
