@@ -176,7 +176,27 @@ func (s *AppService) StartTranscription() error {
 	s.transcriptionError = ""
 	s.mu.Unlock()
 
-	session := transcription.NewSystemSession(engine.SystemFrames(), transcription.DeepgramConfig{
+	systemFrames := engine.SystemFrames()
+	// Discard audio buffered before the explicit STT action. This prevents
+	// pre-enable conversation audio from being sent when the queue is drained.
+	for draining := true; draining; {
+		select {
+		case _, ok := <-systemFrames:
+			if !ok {
+				s.mu.Lock()
+				s.transcriptionStarting = false
+				s.transcriptionState = "failed"
+				s.transcriptionError = "system audio stream is closed"
+				s.mu.Unlock()
+				s.publishTranscriptionStatus()
+				return errors.New("system audio stream is closed")
+			}
+		default:
+			draining = false
+		}
+	}
+
+	session := transcription.NewSystemSession(systemFrames, transcription.DeepgramConfig{
 		APIKey: os.Getenv("DEEPGRAM_API_KEY"),
 	}, func(result transcription.TranscriptResult) {
 		s.mu.RLock()
