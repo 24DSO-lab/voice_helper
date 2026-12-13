@@ -27,6 +27,10 @@ const {
   transcript,
   detectedQuestions,
   llmHints,
+  candidateProfile,
+  isLoadingProfile,
+  isSavingProfile,
+  profileError,
   isTogglingLLM,
   llmError,
   isStartingTranscription,
@@ -60,6 +64,25 @@ function stateClass(state: string): string {
       return "bg-rose-400/10 text-rose-300";
     default:
       return "bg-slate-800 text-slate-400";
+  }
+}
+
+async function importProfileText(event: Event, field: "resumeText" | "vacancyText"): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  if (file.size > 100 * 1024) {
+    profileError.value = "Файл слишком большой: максимальный размер 100 КБ.";
+    input.value = "";
+    return;
+  }
+  try {
+    candidateProfile.value[field] = await file.text();
+    profileError.value = "";
+  } catch {
+    profileError.value = "Не удалось прочитать текстовый файл.";
+  } finally {
+    input.value = "";
   }
 }
 
@@ -105,6 +128,7 @@ onMounted(() => {
   void appStore.refreshAudioStatus();
   void appStore.refreshTranscriptionStatus();
   void appStore.refreshLLMStatus();
+  void appStore.refreshCandidateProfile();
 });
 
 onUnmounted(() => {
@@ -209,10 +233,10 @@ onUnmounted(() => {
         <p>Модель: <span class="text-slate-200">{{ llmStatus.model || "не выбрана" }}</span></p>
       </div>
       <p class="mt-3 text-xs leading-5 text-slate-500">
-        Пока подсказки выключены, данные в LLM не отправляются. При включении только текст обнаруженного потенциального вопроса
-        будет передаваться выбранному провайдеру. Аудио, микрофон, транскрипт целиком, резюме и история не отправляются.
-        Между запросами выдерживается минимум 3 секунды; когда новый вопрос допускается к отправке, предыдущая генерация отменяется.
-        API-ключ остаётся в Go backend.
+        Пока подсказки выключены, данные в LLM не отправляются. При включении выбранному провайдеру передаются
+        текст обнаруженного вопроса и ограниченный по размеру текст сохранённого резюме и вакансии (если они заполнены).
+        Аудио, микрофон и полный транскрипт не отправляются. Между запросами выдерживается минимум 3 секунды;
+        когда новый вопрос допускается к отправке, предыдущая генерация отменяется. API-ключ остаётся в Go backend.
       </p>
       <div class="mt-3 flex flex-wrap items-center gap-2">
         <button
@@ -224,9 +248,82 @@ onUnmounted(() => {
         >
           {{ isTogglingLLM ? "Применение..." : llmStatus.enabled ? "Выключить подсказки" : "Включить подсказки" }}
         </button>
-        <span v-if="llmStatus.enabled" class="text-xs text-amber-300">Текст вопросов будет отправляться внешнему провайдеру.</span>
+        <span v-if="llmStatus.enabled" class="text-xs text-amber-300">Текст вопросов и сохранённый профиль будут отправляться внешнему провайдеру.</span>
       </div>
       <p v-if="llmError || llmStatus.error" class="mt-3 text-xs text-rose-300" role="alert">{{ llmError || llmStatus.error }}</p>
+    </section>
+
+
+    <section class="mt-4 rounded-2xl border border-white/10 bg-slate-900/60 p-5" aria-label="Профиль кандидата">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-100">Профиль кандидата</h2>
+          <p class="mt-1 text-xs text-slate-500">Резюме и описание целевой вакансии</p>
+        </div>
+        <span class="text-[11px] text-slate-500">{{ isLoadingProfile ? "Загрузка..." : candidateProfile.updatedAt ? "Сохранён локально" : "Ещё не сохранён" }}</span>
+      </div>
+      <p class="mt-3 text-xs leading-5 text-slate-500">
+        Текст хранится локально в SQLite на этом компьютере. Он не отправляется провайдеру, пока ты явно не включишь LLM.
+        При включённой LLM ограниченные фрагменты резюме и вакансии могут отправляться вместе с вопросом.
+        В MVP поддерживаются вставка текста и импорт .txt (до 100 КБ на файл); PDF и DOCX пока не поддерживаются.
+      </p>
+      <div class="mt-4 grid gap-4 md:grid-cols-2">
+        <div>
+          <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <label for="resume-text" class="text-xs font-medium text-slate-300">Резюме</label>
+            <label class="cursor-pointer text-xs text-blue-300 hover:text-blue-200">
+              Импорт .txt
+              <input class="sr-only" type="file" accept=".txt,text/plain" @change="importProfileText($event, 'resumeText')" />
+            </label>
+          </div>
+          <textarea
+            id="resume-text"
+            v-model="candidateProfile.resumeText"
+            rows="10"
+            maxlength="100000"
+            placeholder="Вставь сюда текст резюме: опыт, проекты, технологии, достижения..."
+            class="w-full resize-y rounded-xl border border-white/10 bg-slate-950/70 p-3 text-sm leading-6 text-slate-200 outline-none placeholder:text-slate-600 focus:border-blue-400/50"
+            :disabled="isLoadingProfile || isSavingProfile"
+          ></textarea>
+        </div>
+        <div>
+          <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <label for="vacancy-text" class="text-xs font-medium text-slate-300">Описание вакансии</label>
+            <label class="cursor-pointer text-xs text-blue-300 hover:text-blue-200">
+              Импорт .txt
+              <input class="sr-only" type="file" accept=".txt,text/plain" @change="importProfileText($event, 'vacancyText')" />
+            </label>
+          </div>
+          <textarea
+            id="vacancy-text"
+            v-model="candidateProfile.vacancyText"
+            rows="10"
+            maxlength="100000"
+            placeholder="Вставь описание вакансии: задачи, требования, стек, ожидания..."
+            class="w-full resize-y rounded-xl border border-white/10 bg-slate-950/70 p-3 text-sm leading-6 text-slate-200 outline-none placeholder:text-slate-600 focus:border-blue-400/50"
+            :disabled="isLoadingProfile || isSavingProfile"
+          ></textarea>
+        </div>
+      </div>
+      <div class="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          class="rounded-lg bg-blue-500 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-400 disabled:cursor-not-allowed disabled:opacity-40"
+          :disabled="isLoadingProfile || isSavingProfile"
+          @click="appStore.saveCandidateProfile()"
+        >
+          {{ isSavingProfile ? "Сохранение..." : "Сохранить профиль" }}
+        </button>
+        <button
+          type="button"
+          class="rounded-lg border border-white/15 bg-slate-800 px-4 py-2.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+          :disabled="isLoadingProfile || isSavingProfile || (!candidateProfile.resumeText && !candidateProfile.vacancyText)"
+          @click="appStore.clearCandidateProfile()"
+        >
+          Удалить профиль
+        </button>
+      </div>
+      <p v-if="profileError" class="mt-3 text-xs text-rose-300" role="alert">{{ profileError }}</p>
     </section>
 
     <section class="mt-4 grid gap-4 md:grid-cols-2" aria-label="Состояние аудиопотоков">
