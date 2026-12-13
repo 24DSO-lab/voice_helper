@@ -28,6 +28,8 @@ const {
 const stateLabels: Record<string, string> = {
   stopped: "Остановлен",
   starting: "Запуск",
+  connecting: "Подключение",
+  stopping: "Остановка",
   active: "Работает",
   reconnecting: "Переподключение",
   failed: "Ошибка",
