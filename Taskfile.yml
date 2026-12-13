@@ -4,6 +4,10 @@ tasks:
   install:frontend:deps:
     summary: Install frontend dependencies
     dir: frontend
+    sources:
+      - package.json
+    generates:
+      - node_modules/.package-lock.json
     cmds:
       - npm install
 
@@ -18,6 +22,7 @@ tasks:
   generate:bindings:
     summary: Generate typed Go-to-TypeScript bindings
     cmds:
+      - go mod tidy
       - wails3 generate bindings -clean=true -ts
 
   build:frontend:
