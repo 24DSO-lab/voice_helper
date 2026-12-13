@@ -1,6 +1,6 @@
 # ADR-0004: Capture system audio and microphone as independent Go-managed streams
 
-- **Status:** Accepted
+- **Status:** In Progress
 - **Date:** 2026-12-13
 - **Deciders:** Project maintainers
 - **Related:** [ADR-0002](0002-application-technology-stack.md), [ADR-0003](0003-modular-monolith-architecture.md)
@@ -60,9 +60,9 @@ The exact Go library or direct Windows API binding, supported sample formats, re
 ## Implementation
 
 - [ ] Select and document a maintained Go/WASAPI integration after a focused technical evaluation.
-- [ ] Implement separate system-loopback and microphone capture pipelines in the production Audio Engine.
-- [ ] Implement per-stream start/stop, cancellation, error reporting, and cleanup in the production Audio Engine.
-- [ ] Expose separate capture status and signal-level diagnostics to the frontend.
+- [x] Implement separate system-loopback and microphone capture pipelines in the production Audio Engine (integrated code; physical verification pending).
+- [x] Implement per-stream start/stop, cancellation, error reporting, and cleanup in the production Audio Engine (integrated code; physical verification pending).
+- [x] Expose separate capture status and signal-level diagnostics to the frontend (integrated code; physical verification pending).
 - [x] Build a Windows-only concurrent capture spike and report independent format metadata and signal levels.
 - [x] Verify simultaneous capture, manual stop/restart, and a 15-minute baseline on physical Windows hardware (evidence below).
 - [x] Add independent retry/reopen behavior to the spike for device-invalidated and temporarily missing endpoints.
@@ -93,4 +93,4 @@ Physical Windows test evidence reported on 2026-12-13:
 
 A follow-up change adds independent retry/reopen handling with bounded exponential backoff (500 ms to 5 s) for `wasapi.ErrDeviceInvalidated` and `wasapi.ErrNotFound`. The Windows CI workflow completed successfully for the recovery branch. A repeat physical USB headset unplug/reconnect test on that branch confirmed that the microphone entered `RECONNECTING`, retried while the endpoint was absent, reopened after Windows reported it active, and resumed increasing its frame counter. The independent system stream remained active throughout.
 
-These results validate the spike only. They do not select the pre-v1 WASAPI library for production and do not mean the production Audio Engine or this ADR's full acceptance criteria are complete.
+The production integration is now implemented in the stacked Audio Engine feature branch under ADR-0005. It wraps the tested WASAPI candidate behind `internal/audio`, adds bounded Go-side PCM frame queues, Wails lifecycle/status integration, and explicit UI controls. Windows CI and physical verification of the integrated Wails application are pending. The spike results do not constitute verification of this integrated engine, and they do not approve the pre-v1 WASAPI library as the final long-term dependency.
