@@ -76,7 +76,6 @@ type LLMStatus struct {
 	State string `json:"state"`
 	Provider string `json:"provider"`
 	Model string `json:"model,omitempty"`
-	BaseURL string `json:"baseUrl,omitempty"`
 	TransmissionEnabled bool `json:"transmissionEnabled"`
 	Error string `json:"error,omitempty"`
 }
@@ -122,7 +121,7 @@ func (s *AppService) loadLLMConfiguration() {
 		s.llmProvider = nil
 		s.llmStatus = LLMStatus{
 			State: "invalid", Provider: "OpenAI-compatible", Model: config.Model,
-			BaseURL: config.BaseURL, TransmissionEnabled: false, Error: err.Error(),
+			TransmissionEnabled: false, Error: err.Error(),
 		}
 		s.mu.Unlock()
 		return
@@ -132,7 +131,7 @@ func (s *AppService) loadLLMConfiguration() {
 	s.llmProvider = provider
 	s.llmStatus = LLMStatus{
 		State: "configured", Provider: "OpenAI-compatible", Model: config.Model,
-		BaseURL: config.BaseURL, TransmissionEnabled: false,
+		TransmissionEnabled: false,
 	}
 	s.mu.Unlock()
 }
