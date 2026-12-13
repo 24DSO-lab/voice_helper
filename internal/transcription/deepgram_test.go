@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestDeepgramListenURLUsesNova3MultilingualLinear16(t *testing.T) {
+func TestDeepgramListenURLUsesNova3RussianLinear16(t *testing.T) {
 	got, err := deepgramListenURL(DeepgramConfig{Endpoint: "wss://example.test/v1/listen?tag=voice"})
 	if err != nil {
 		t.Fatal(err)
@@ -19,7 +19,7 @@ func TestDeepgramListenURLUsesNova3MultilingualLinear16(t *testing.T) {
 	want := map[string]string{
 		"tag":             "voice",
 		"model":           "nova-3",
-		"language":        "multi",
+		"language":        "ru",
 		"encoding":        "linear16",
 		"sample_rate":     "16000",
 		"channels":        "1",
