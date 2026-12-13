@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
+	"fmt"\n\t"os"\n\n\t"github.com/24dso-lab/voice_helper/internal/transcription"
 	"sync"
 
 	"github.com/24dso-lab/voice_helper/internal/audio"
