@@ -22,12 +22,10 @@ func TestAddWaitsForFinalUtterance(t *testing.T) {
 	}
 }
 
-func TestDetectsRussianAndEnglishInterviewPrompts(t *testing.T) {
+func TestDetectsRussianInterviewPrompts(t *testing.T) {
 	cases := []struct{ text, reason string }{
 		{"Почему вы хотите сменить работу", "interrogative_word"},
 		{"Расскажите о последнем проекте", "interview_prompt"},
-		{"What was the biggest technical challenge?", "question_mark"},
-		{"Walk me through your deployment process", "interview_prompt"},
 	}
 	for _, tc := range cases {
 		d := New()
@@ -65,5 +63,29 @@ func TestNonQuestionResetsDuplicateWindow(t *testing.T) {
 	d.Add("Спасибо, понятно", true, true)
 	if _, ok := d.Add("Как вы оцениваете риски?", true, true); !ok {
 		t.Fatal("question after another utterance should be detected again")
+	}
+}
+
+func TestIgnoresEnglishQuestions(t *testing.T) {
+	d := New()
+	cases := []string{
+		"What was the biggest technical challenge?",
+		"Walk me through your deployment process",
+	}
+	for _, text := range cases {
+		if got, ok := d.Add(text, true, true); ok {
+			t.Errorf("English utterance detected: %+v", got)
+		}
+	}
+}
+
+func TestDetectsRussianQuestionWithLatinTechnicalTerms(t *testing.T) {
+	d := New()
+	got, ok := d.Add("Как вы использовали Go в последнем проекте?", true, true)
+	if !ok {
+		t.Fatal("Russian question containing a Latin technical term was not detected")
+	}
+	if got.Reason != "question_mark" {
+		t.Fatalf("reason = %q", got.Reason)
 	}
 }
