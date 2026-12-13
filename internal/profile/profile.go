@@ -16,12 +16,6 @@ type Profile struct {
 	UpdatedAt   string `json:"updatedAt,omitempty"`
 }
 
-type Store interface {
-	Get() (Profile, error)
-	Save(Profile) error
-	Clear() error
-}
-
 func (p Profile) Validate() error {
 	if !utf8.ValidString(p.ResumeText) || !utf8.ValidString(p.VacancyText) {
 		return errors.New("profile text must be valid UTF-8")
