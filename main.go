@@ -25,7 +25,7 @@ func main() {
 		},
 	})
 
-	service.SetApplication(app)
+	service.app = app
 
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "Voice Helper",
