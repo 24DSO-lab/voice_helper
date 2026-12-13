@@ -4,12 +4,13 @@ on:
   push:
     branches:
       - main
-      - feat/wails-vue-scaffold
+      - "feat/**"
       - spike/**
   pull_request:
     branches:
       - main
-      - feat/wails-vue-scaffold
+      - "feat/**"
+      - spike/**
   workflow_dispatch:
 
 permissions:
