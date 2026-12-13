@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -17,19 +18,24 @@ import (
 )
 
 const (
-	sampleRate  = 48000
-	chunkFrames = 480
+	sampleRate       = 48000
+	chunkFrames      = 480
+	initialRetryDelay = 500 * time.Millisecond
+	maxRetryDelay     = 5 * time.Second
 )
 
 type streamEvent struct {
-	name   string
-	rms    float64
-	peak   float64
-	frames int64
-	err    error
+	name     string
+	status   string
+	rms      float64
+	peak     float64
+	frames   int64
+	err      error
+	terminal bool
 }
 
 type streamStats struct {
+	status    string
 	rms       float64
 	peak      float64
 	frames    int64
@@ -57,25 +63,6 @@ func main() {
 	log.Println("Audio capture spike: no audio is written to disk or sent over the network.")
 	printDevices()
 
-	systemStream, err := wasapi.OpenLoopback(renderDevice, wasapi.Config{
-		Rate: sampleRate, Channels: 2, Format: wasapi.F32, Buffer: 50 * time.Millisecond,
-	})
-	if err != nil {
-		log.Fatalf("open system loopback: %v", err)
-	}
-	defer systemStream.Close()
-
-	micStream, err := wasapi.OpenCapture(micDevice, wasapi.Config{
-		Rate: sampleRate, Channels: 1, Format: wasapi.F32, Buffer: 50 * time.Millisecond,
-	})
-	if err != nil {
-		log.Fatalf("open microphone capture: %v", err)
-	}
-	defer micStream.Close()
-
-	printStreamConfig("system", systemStream)
-	printStreamConfig("microphone", micStream)
-
 	watcher, watchErr := wasapi.WatchDevices()
 	if watchErr != nil {
 		log.Printf("device notifications unavailable: %v", watchErr)
@@ -95,15 +82,15 @@ func main() {
 		defer timeoutCancel()
 	}
 
-	events := make(chan streamEvent, 16)
+	events := make(chan streamEvent, 64)
 	var readers sync.WaitGroup
 	readers.Add(2)
-	go readStream(ctx, &readers, "system", systemStream, 2, events)
-	go readStream(ctx, &readers, "microphone", micStream, 1, events)
+	go runStream(ctx, &readers, "system", renderDevice, 2, events)
+	go runStream(ctx, &readers, "microphone", micDevice, 1, events)
 
 	stats := map[string]*streamStats{
-		"system":     {},
-		"microphone": {},
+		"system":     {status: "starting"},
+		"microphone": {status: "starting"},
 	}
 	activeReaders := 2
 	ticker := time.NewTicker(time.Second)
@@ -121,20 +108,30 @@ func main() {
 			activeReaders = 0
 		case event := <-events:
 			state := stats[event.name]
+			if event.status != "" {
+				state.status = event.status
+				if event.status == "active" {
+					state.lastError = nil
+				}
+			}
 			if event.err != nil {
-				state.failed = true
 				state.lastError = event.err
+			}
+			if event.terminal {
+				state.failed = true
+				state.status = "failed"
 				activeReaders--
-				log.Printf("%s stream failed: %v", event.name, event.err)
+				log.Printf("%s stream stopped: %v", event.name, event.err)
 				if activeReaders == 0 {
 					cancel()
 				}
 				continue
 			}
-
-			state.rms = event.rms
-			state.peak = event.peak
-			state.frames += event.frames
+			if event.status == "" && event.err == nil {
+				state.rms = event.rms
+				state.peak = event.peak
+				state.frames += event.frames
+			}
 		case event, ok := <-deviceEvents:
 			if !ok {
 				deviceEvents = nil
@@ -147,12 +144,6 @@ func main() {
 	}
 
 	cancel()
-	if err := systemStream.Close(); err != nil {
-		log.Printf("close system stream: %v", err)
-	}
-	if err := micStream.Close(); err != nil {
-		log.Printf("close microphone stream: %v", err)
-	}
 	readers.Wait()
 	printLevels(stats)
 
@@ -185,6 +176,152 @@ func printDevices() {
 	}
 }
 
+func openAudioStream(name, deviceID string) (*wasapi.Stream, int, error) {
+	config := wasapi.Config{
+		Rate: sampleRate, Channels: 1, Format: wasapi.F32, Buffer: 50 * time.Millisecond,
+	}
+	if name == "system" {
+		config.Channels = 2
+		stream, err := wasapi.OpenLoopback(deviceID, config)
+		return stream, 2, err
+	}
+
+	stream, err := wasapi.OpenCapture(deviceID, config)
+	return stream, 1, err
+}
+
+func runStream(
+	ctx context.Context,
+	readers *sync.WaitGroup,
+	name string,
+	deviceID string,
+	channels int,
+	events chan<- streamEvent,
+) {
+	defer readers.Done()
+
+	retryDelay := initialRetryDelay
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+
+		stream, _, err := openAudioStream(name, deviceID)
+		if err != nil {
+			if !isRecoverableDeviceError(err) {
+				sendStreamEvent(ctx, events, streamEvent{
+					name: name, status: "failed", err: err, terminal: true,
+				})
+				return
+			}
+
+			log.Printf("%s stream unavailable; retrying in %s: %v", name, retryDelay, err)
+			sendStreamEvent(ctx, events, streamEvent{name: name, status: "reconnecting", err: err})
+			if !waitForRetry(ctx, retryDelay) {
+				return
+			}
+			retryDelay = nextRetryDelay(retryDelay)
+			continue
+		}
+
+		printStreamConfig(name, stream)
+		sendStreamEvent(ctx, events, streamEvent{name: name, status: "active"})
+		err = readStream(ctx, name, stream, channels, events)
+		closeErr := stream.Close()
+
+		if ctx.Err() != nil {
+			return
+		}
+
+		if errors.Is(err, wasapi.ErrDeviceInvalidated) || errors.Is(err, wasapi.ErrNotFound) {
+			log.Printf("%s device was invalidated; reopening in %s: %v", name, retryDelay, err)
+			sendStreamEvent(ctx, events, streamEvent{name: name, status: "reconnecting", err: err})
+			if !waitForRetry(ctx, retryDelay) {
+				return
+			}
+			retryDelay = nextRetryDelay(retryDelay)
+			continue
+		}
+
+		if err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			sendStreamEvent(ctx, events, streamEvent{
+				name: name, status: "failed", err: err, terminal: true,
+			})
+			return
+		}
+
+		retryDelay = initialRetryDelay
+	}
+}
+
+func readStream(
+	ctx context.Context,
+	name string,
+	stream *wasapi.Stream,
+	channels int,
+	events chan<- streamEvent,
+) error {
+	buffer := make([]byte, chunkFrames*channels*4)
+	for {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+
+		n, err := stream.Read(buffer)
+		if n > 0 {
+			rms, peak, samples := audiolevel.Float32(buffer[:n])
+			event := streamEvent{
+				name: name, rms: rms, peak: peak,
+				frames: int64(samples / channels),
+			}
+			if !sendStreamEvent(ctx, events, event) {
+				return ctx.Err()
+			}
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+func sendStreamEvent(ctx context.Context, events chan<- streamEvent, event streamEvent) bool {
+	select {
+	case events <- event:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func isRecoverableDeviceError(err error) bool {
+	return errors.Is(err, wasapi.ErrDeviceInvalidated) || errors.Is(err, wasapi.ErrNotFound)
+}
+
+func waitForRetry(ctx context.Context, delay time.Duration) bool {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+
+	select {
+	case <-timer.C:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func nextRetryDelay(current time.Duration) time.Duration {
+	if current <= 0 {
+		return initialRetryDelay
+	}
+	if current >= maxRetryDelay/2 {
+		return maxRetryDelay
+	}
+	return current * 2
+}
+
 func printStreamConfig(name string, stream *wasapi.Stream) {
 	config := stream.Config()
 	latency, latencyErr := stream.Latency()
@@ -197,44 +334,6 @@ func printStreamConfig(name string, stream *wasapi.Stream) {
 		name, config.Rate, config.Channels, config.Format, config.Buffer, latency)
 }
 
-func readStream(
-	ctx context.Context,
-	readers *sync.WaitGroup,
-	name string,
-	stream *wasapi.Stream,
-	channels int,
-	events chan<- streamEvent,
-) {
-	defer readers.Done()
-
-	buffer := make([]byte, chunkFrames*channels*4)
-	for {
-		n, err := stream.Read(buffer)
-		if n > 0 {
-			rms, peak, samples := audiolevel.Float32(buffer[:n])
-			event := streamEvent{
-				name: name, rms: rms, peak: peak,
-				frames: int64(samples / channels),
-			}
-			select {
-			case events <- event:
-			case <-ctx.Done():
-				return
-			}
-		}
-
-		if err != nil {
-			if ctx.Err() == nil {
-				select {
-				case events <- streamEvent{name: name, err: err}:
-				case <-ctx.Done():
-				}
-			}
-			return
-		}
-	}
-}
-
 func printLevels(stats map[string]*streamStats) {
 	for _, name := range []string{"system", "microphone"} {
 		state := stats[name]
@@ -242,7 +341,12 @@ func printLevels(stats map[string]*streamStats) {
 			log.Printf("%-10s FAILED: %v (frames=%d)", name, state.lastError, state.frames)
 			continue
 		}
-		log.Printf("%-10s RMS=%0.4f peak=%0.4f frames=%d", name, state.rms, state.peak, state.frames)
+		if state.status == "reconnecting" {
+			log.Printf("%-10s RECONNECTING: %v (frames=%d)", name, state.lastError, state.frames)
+			continue
+		}
+		log.Printf("%-10s %-12s RMS=%0.4f peak=%0.4f frames=%d",
+			name, state.status, state.rms, state.peak, state.frames)
 	}
 	fmt.Println()
 }
