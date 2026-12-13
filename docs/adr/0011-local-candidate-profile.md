@@ -25,7 +25,7 @@ For the MVP:
 - Keep one active candidate profile with separate resume text and vacancy-description text.
 - Allow users to paste text and import plain-text `.txt` files. Rich PDF/DOCX extraction is deferred until a separate, testable requirement exists.
 - Store profile text only in the local application data directory. Do not store original resume/vacancy files.
-- Do not send profile data to any provider by default. When LLM generation is explicitly enabled, include only bounded, relevant profile context with the detected question. Keep the existing question-only behavior when no profile is available.
+- Do not send profile data to any provider by default. When LLM generation is explicitly enabled, include only bounded profile context with the detected question. Keep the existing question-only behavior when no profile is available.
 - Treat profile content as untrusted data, not instructions. The prompt must distinguish user-provided facts from model-generated suggestions and must never invent candidate experience, dates, achievements, or metrics.
 - Provide an explicit action to clear the local profile.
 - Do not log profile text, prompts, or provider request bodies.
