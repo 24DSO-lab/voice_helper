@@ -194,7 +194,7 @@ func TestAppServiceCandidateProfileCRUD(t *testing.T) {
 		t.Fatalf("create profile store: %v", err)
 	}
 	service := &AppService{profileDB: db, profileStore: store}
-	want := profile.Profile{
+	want := CandidateProfile{
 		ResumeText: "Go, PostgreSQL, разработка API",
 		VacancyText: "Backend-разработчик",
 	}
