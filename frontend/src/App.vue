@@ -224,7 +224,7 @@ onUnmounted(() => {
     <section class="mt-4 rounded-2xl border border-white/10 bg-slate-900/60 p-5" aria-label="Конфигурация языковой модели">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 class="text-sm font-semibold text-slate-100">Языковая модель (LLM)</h2>
+          <h2 class="text-sm font-semibold text-slate-100">Настройки провайдеров</h2>
           <p class="mt-1 text-xs text-slate-500">Настройки подключения к внешним сервисам</p>
         </div>
         <span
