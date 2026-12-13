@@ -65,11 +65,7 @@ func (s *AppService) GetAudioStatus() AudioStatus {
 	return audioStatusFromSnapshot(engine.Snapshot())
 }
 
-func (s *AppService) StartAudioCapture(consentConfirmed bool) error {
-	if !consentConfirmed {
-		return errors.New("participant consent confirmation is required before audio capture")
-	}
-
+func (s *AppService) StartAudioCapture() error {
 	s.mu.Lock()
 	if s.starting {
 		s.mu.Unlock()
