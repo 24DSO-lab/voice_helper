@@ -9,6 +9,8 @@ import {
   type TranscriptEvent,
   type QuestionEvent,
   type TranscriptionStatus,
+  type LLMStatus,
+  type LLMHintEvent,
 } from "./stores/app";
 
 const appStore = useAppStore();
@@ -24,6 +26,9 @@ const {
   llmStatus,
   transcript,
   detectedQuestions,
+  llmHints,
+  isTogglingLLM,
+  llmError,
   isStartingTranscription,
   isStoppingTranscription,
   transcriptionError,
@@ -82,11 +87,19 @@ onMounted(() => {
   const stopQuestionListening = Events.On("question:detected", (event) => {
     appStore.addDetectedQuestion(event.data as QuestionEvent);
   });
+  const stopLLMStatusListening = Events.On("llm:status", (event) => {
+    appStore.updateLLMStatus(event.data as LLMStatus);
+  });
+  const stopLLMHintListening = Events.On("llm:hint", (event) => {
+    appStore.addLLMHint(event.data as LLMHintEvent);
+  });
   stopListening = () => {
     stopAudioListening();
     stopTranscriptionStatusListening();
     stopTranscriptListening();
     stopQuestionListening();
+    stopLLMStatusListening();
+    stopLLMHintListening();
   };
   void appStore.checkBackend();
   void appStore.refreshAudioStatus();
@@ -184,11 +197,11 @@ onUnmounted(() => {
         </div>
         <span
           class="rounded-full px-2.5 py-1 text-[11px]"
-          :class="llmStatus.state === 'configured' ? 'bg-emerald-400/10 text-emerald-300' : llmStatus.state === 'invalid' ? 'bg-rose-400/10 text-rose-300' : 'bg-slate-800 text-slate-400'"
+          :class="llmStatus.state === 'invalid' || llmStatus.state === 'error' ? 'bg-rose-400/10 text-rose-300' : llmStatus.enabled ? 'bg-emerald-400/10 text-emerald-300' : 'bg-slate-800 text-slate-400'"
           role="status"
           aria-live="polite"
         >
-          {{ llmStatus.state === "configured" ? "Настроена" : llmStatus.state === "invalid" ? "Ошибка конфигурации" : "Не настроена" }}
+          {{ llmStatus.state === "unconfigured" ? "Не настроена" : llmStatus.state === "invalid" ? "Ошибка конфигурации" : llmStatus.state === "generating" ? "Генерация подсказки" : llmStatus.state === "error" ? "Ошибка запроса" : llmStatus.enabled ? "Включена" : "Выключена" }}
         </span>
       </div>
       <div class="mt-3 grid gap-2 text-xs text-slate-400 sm:grid-cols-2">
@@ -196,10 +209,24 @@ onUnmounted(() => {
         <p>Модель: <span class="text-slate-200">{{ llmStatus.model || "не выбрана" }}</span></p>
       </div>
       <p class="mt-3 text-xs leading-5 text-slate-500">
-        Передача вопросов и контекста в LLM пока выключена. Настройка провайдера сама по себе не отправляет данные.
-        API-ключ остаётся в Go backend и не передаётся интерфейсу.
+        Пока подсказки выключены, данные в LLM не отправляются. При включении только текст обнаруженного потенциального вопроса
+        будет передаваться выбранному провайдеру. Аудио, микрофон, транскрипт целиком, резюме и история не отправляются.
+        Запросы ограничены интервалом в 3 секунды; новый подходящий вопрос отменяет предыдущую генерацию.
+        API-ключ остаётся в Go backend.
       </p>
-      <p v-if="llmStatus.error" class="mt-3 text-xs text-rose-300" role="alert">{{ llmStatus.error }}</p>
+      <div class="mt-3 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          class="rounded-lg px-3 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40"
+          :class="llmStatus.enabled ? 'border border-white/15 bg-slate-800 text-slate-200 hover:bg-slate-700' : 'bg-blue-500 text-white hover:bg-blue-400'"
+          :disabled="llmStatus.state === 'unconfigured' || llmStatus.state === 'invalid' || isTogglingLLM"
+          @click="appStore.setLLMGenerationEnabled(!llmStatus.enabled)"
+        >
+          {{ isTogglingLLM ? "Применение..." : llmStatus.enabled ? "Выключить подсказки" : "Включить подсказки" }}
+        </button>
+        <span v-if="llmStatus.enabled" class="text-xs text-amber-300">Текст вопросов будет отправляться внешнему провайдеру.</span>
+      </div>
+      <p v-if="llmError || llmStatus.error" class="mt-3 text-xs text-rose-300" role="alert">{{ llmError || llmStatus.error }}</p>
     </section>
 
     <section class="mt-4 grid gap-4 md:grid-cols-2" aria-label="Состояние аудиопотоков">
@@ -332,6 +359,25 @@ onUnmounted(() => {
           </div>
         </div>
       </article>
+    </section>
+
+    <section class="mt-4 rounded-2xl border border-white/10 bg-slate-900/50 p-5" aria-label="Подсказки LLM">
+      <div class="flex items-center justify-between gap-3">
+        <h2 class="text-sm font-semibold text-slate-100">Подсказки к ответам</h2>
+        <span class="text-[11px] text-slate-500">{{ llmHints.length }}</span>
+      </div>
+      <p class="mt-1 text-xs text-slate-500">
+        Краткие варианты формулировок. Проверяй их и адаптируй под свой реальный опыт.
+      </p>
+      <div class="mt-4 max-h-80 space-y-3 overflow-y-auto rounded-xl border border-white/10 p-3">
+        <p v-if="llmHints.length === 0" class="py-5 text-center text-xs text-slate-500">
+          Подсказки появятся после включения LLM и обнаружения потенциального вопроса.
+        </p>
+        <article v-for="(hint, index) in llmHints" :key="index" class="rounded-lg border border-emerald-400/10 bg-emerald-400/5 p-3">
+          <p class="text-xs text-slate-500">Вопрос: {{ hint.question }}</p>
+          <p class="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-100">{{ hint.text }}</p>
+        </article>
+      </div>
     </section>
 
     <footer class="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5">
