@@ -40,12 +40,6 @@ type AudioStatus struct {
 	Microphone AudioStreamStatus `json:"microphone"`
 }
 
-func (s *AppService) SetApplication(app *application.App) {
-	s.mu.Lock()
-	s.app = app
-	s.mu.Unlock()
-}
-
 func (s *AppService) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	s.mu.Lock()
 	s.ctx = ctx
