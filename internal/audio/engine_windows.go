@@ -147,6 +147,8 @@ func (e *wasapiEngine) runStream(ctx context.Context, source Source, deviceID st
 			}
 			e.updateStream(source, func(status *StreamStatus) {
 				status.State = StateReconnecting
+				status.RMS = 0
+				status.Peak = 0
 				status.LastError = err.Error()
 			})
 			if !waitForRetry(ctx, retryDelay) {
@@ -169,6 +171,8 @@ func (e *wasapiEngine) runStream(ctx context.Context, source Source, deviceID st
 
 		e.updateStream(source, func(status *StreamStatus) {
 			status.State = StateActive
+			status.RMS = 0
+			status.Peak = 0
 			status.SampleRate = streamConfig.Rate
 			status.Channels = streamConfig.Channels
 			status.Format = streamConfig.Format.String()
@@ -243,12 +247,35 @@ func (e *wasapiEngine) readStream(ctx context.Context, source Source, stream *wa
 		windowFrames = 1
 	}
 	buffer := make([]byte, windowFrames*channels*4)
-	frames := int64(0)
-	droppedFrames := int64(0)
+
+	previous := e.Snapshot().Microphone
+	if source == SourceSystem {
+		previous = e.Snapshot().System
+	}
+	frames := previous.Frames
+	droppedFrames := previous.DroppedFrames
 	var sumSquares float64
 	var measuredSamples int
 	var peak float64
 	lastMeter := time.Now()
+
+	publishMeter := func() {
+		averageRMS := 0.0
+		if measuredSamples > 0 {
+			averageRMS = math.Sqrt(sumSquares / float64(measuredSamples))
+		}
+		currentFrames, currentDropped, currentPeak := frames, droppedFrames, peak
+		e.updateStream(source, func(status *StreamStatus) {
+			status.RMS = averageRMS
+			status.Peak = currentPeak
+			status.Frames = currentFrames
+			status.DroppedFrames = currentDropped
+		})
+		sumSquares = 0
+		measuredSamples = 0
+		peak = 0
+	}
+	defer publishMeter()
 
 	for ctx.Err() == nil {
 		n, err := stream.Read(buffer)
@@ -275,20 +302,7 @@ func (e *wasapiEngine) readStream(ctx context.Context, source Source, stream *wa
 		}
 
 		if time.Since(lastMeter) >= meterInterval {
-			averageRMS := 0.0
-			if measuredSamples > 0 {
-				averageRMS = math.Sqrt(sumSquares / float64(measuredSamples))
-			}
-			currentFrames, currentDropped, currentPeak := frames, droppedFrames, peak
-			e.updateStream(source, func(status *StreamStatus) {
-				status.RMS = averageRMS
-				status.Peak = currentPeak
-				status.Frames = currentFrames
-				status.DroppedFrames = currentDropped
-			})
-			sumSquares = 0
-			measuredSamples = 0
-			peak = 0
+			publishMeter()
 			lastMeter = time.Now()
 		}
 	}
