@@ -215,7 +215,7 @@ func TestAppServiceCandidateProfileCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get cleared candidate profile: %v", err)
 	}
-	if !got.Empty() {
+	if got.ResumeText != "" || got.VacancyText != "" {
 		t.Fatalf("candidate profile should be empty after clear: %+v", got)
 	}
 }
