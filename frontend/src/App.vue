@@ -7,6 +7,7 @@ import {
   type AudioStatus,
   type AudioStreamStatus,
   type TranscriptEvent,
+  type QuestionEvent,
   type TranscriptionStatus,
 } from "./stores/app";
 
@@ -21,6 +22,7 @@ const {
   audioError,
   transcriptionStatus,
   transcript,
+  detectedQuestions,
   isStartingTranscription,
   isStoppingTranscription,
   transcriptionError,
@@ -76,10 +78,14 @@ onMounted(() => {
   const stopTranscriptListening = Events.On("transcription:result", (event) => {
     appStore.addTranscriptEvent(event.data as TranscriptEvent);
   });
+  const stopQuestionListening = Events.On("question:detected", (event) => {
+    appStore.addDetectedQuestion(event.data as QuestionEvent);
+  });
   stopListening = () => {
     stopAudioListening();
     stopTranscriptionStatusListening();
     stopTranscriptListening();
+    stopQuestionListening();
   };
   void appStore.checkBackend();
   void appStore.refreshAudioStatus();
@@ -274,11 +280,28 @@ onUnmounted(() => {
       </article>
 
       <article class="min-h-56 rounded-2xl border border-white/10 bg-slate-900/50 p-5">
-        <h2 class="text-sm font-semibold text-slate-100">Подсказки</h2>
-        <div class="mt-8 grid min-h-28 place-items-center rounded-xl border border-dashed border-white/10 px-4 text-center">
-          <p class="max-w-xs text-sm leading-6 text-slate-500">
-            Подсказки появятся после реализации транскрипции и детектора вопросов.
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="text-sm font-semibold text-slate-100">Возможные вопросы</h2>
+          <span class="text-[11px] text-slate-500">{{ detectedQuestions.length }}</span>
+        </div>
+        <p class="mt-1 text-xs text-slate-500">
+          Эвристическое обнаружение по финальным репликам системного звука.
+        </p>
+        <div class="mt-4 max-h-64 space-y-3 overflow-y-auto rounded-xl border border-white/10 p-3">
+          <p v-if="detectedQuestions.length === 0" class="py-5 text-center text-xs text-slate-500">
+            Пока вопросов не обнаружено.
           </p>
+          <div
+            v-for="(question, index) in detectedQuestions"
+            :key="index"
+            class="rounded-lg border border-blue-400/10 bg-blue-400/5 p-3"
+          >
+            <p class="text-sm leading-6 text-slate-100">{{ question.text }}</p>
+            <p class="mt-1 text-[10px] uppercase tracking-wide text-blue-300">
+              {{ question.reason === "question_mark" ? "Вопросительная интонация / знак" : question.reason === "interview_prompt" ? "Формулировка интервью" : "Вопросительное слово" }}
+              · потенциальный вопрос
+            </p>
+          </div>
         </div>
       </article>
     </section>
