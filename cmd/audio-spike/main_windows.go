@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/signal"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/24dso-lab/voice_helper/internal/audiolevel"
@@ -84,7 +83,7 @@ func main() {
 		defer watcher.Close()
 	}
 
-	signalContext, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	signalContext, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stopSignals()
 
 	ctx, cancel := context.WithCancel(signalContext)
