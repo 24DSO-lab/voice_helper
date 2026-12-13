@@ -55,11 +55,11 @@ func (e *wasapiEngine) Start(parent context.Context) error {
 		return ErrEngineAlreadyStarted
 	}
 	e.started = true
-	e.ctx, e.cancel = context.WithCancel(parent)
+	ctx, cancel := context.WithCancel(parent)
+	e.ctx, e.cancel = ctx, cancel
 	e.snapshot.Running = true
 	e.snapshot.System.State = StateStarting
 	e.snapshot.Microphone.State = StateStarting
-	ctx := e.ctx
 	e.mu.Unlock()
 	e.publish()
 
