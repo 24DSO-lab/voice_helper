@@ -16,7 +16,7 @@ The candidate remains in control of what to say.
 - Explicit STT start/stop controls and live interim/final transcript display; microphone PCM remains local.
 - Wails lifecycle integration, separate signal meters, and provider/transmission status events.
 
-Question detection, LLM suggestions, and persistence are not implemented. Audio is not written to disk. System audio is sent to Deepgram only after the user explicitly enables transcription; microphone audio is never sent. Configure the provider key in the process environment as `DEEPGRAM_API_KEY` before launching the application. Do not put the key in frontend configuration or commit it to the repository. The WASAPI v0.1.1 dependency remains an evaluation candidate pending further review and integrated physical soak testing.
+A deterministic Russian/English potential-question detector now assembles finalized Deepgram segments and highlights likely interview prompts separately from the transcript. It ignores interim hypotheses and does not claim to identify the speaker. LLM suggestions and persistence are not implemented. Audio is not written to disk. System audio is sent to Deepgram only after the user explicitly enables transcription; microphone audio is never sent. Configure the provider key in the process environment as `DEEPGRAM_API_KEY` before launching the application. Do not put the key in frontend configuration or commit it to the repository. The WASAPI v0.1.1 dependency remains an evaluation candidate pending further review and integrated physical soak testing.
 
 ## Requirements
 
