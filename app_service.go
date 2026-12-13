@@ -21,23 +21,23 @@ type AppService struct {
 }
 
 type AudioStreamStatus struct {
-	Source        string  `json:"source"`
-	State         string  `json:"state"`
-	SampleRate    int     `json:"sampleRate"`
-	Channels      int     `json:"channels"`
-	Format        string  `json:"format"`
-	BufferMillis  int     `json:"bufferMillis"`
-	RMS           float64 `json:"rms"`
-	Peak          float64 `json:"peak"`
-	Frames        int64   `json:"frames"`
-	DroppedFrames int64   `json:"droppedFrames"`
-	LastError     string  `json:"lastError,omitempty"`
+	Source        string
+	State         string
+	SampleRate    int
+	Channels      int
+	Format        string
+	BufferMillis  int
+	RMS           float64
+	Peak          float64
+	Frames        int64
+	DroppedFrames int64
+	LastError     string
 }
 
 type AudioStatus struct {
-	Running    bool              `json:"running"`
-	System     AudioStreamStatus `json:"system"`
-	Microphone AudioStreamStatus `json:"microphone"`
+	Running    bool
+	System     AudioStreamStatus
+	Microphone AudioStreamStatus
 }
 
 func (s *AppService) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
