@@ -1,6 +1,6 @@
 # ADR-0011: Store a local candidate profile for contextual LLM hints
 
-- **Status:** Accepted
+- **Status:** In Progress
 - **Date:** 2026-12-13
 - **Deciders:** Project maintainers
 - **Related:** [ADR-0003](0003-modular-monolith-architecture.md), [ADR-0010](0010-openai-compatible-llm-api.md)
