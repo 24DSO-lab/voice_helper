@@ -24,6 +24,10 @@ type streamConnection interface {
 
 type connectionFactory func(context.Context, DeepgramConfig) (streamConnection, error)
 
+func openDeepgramConnection(ctx context.Context, config DeepgramConfig) (streamConnection, error) {
+	return OpenDeepgram(ctx, config)
+}
+
 type SystemSession struct {
 	frames <-chan audio.Frame
 	config DeepgramConfig
@@ -36,7 +40,7 @@ type SystemSession struct {
 }
 
 func NewSystemSession(frames <-chan audio.Frame, config DeepgramConfig, onText func(TranscriptResult), onState func(string, string)) *SystemSession {
-	return newSystemSession(frames, config, OpenDeepgram, onText, onState)
+	return newSystemSession(frames, config, openDeepgramConnection, onText, onState)
 }
 
 func newSystemSession(frames <-chan audio.Frame, config DeepgramConfig, open connectionFactory, onText func(TranscriptResult), onState func(string, string)) *SystemSession {
