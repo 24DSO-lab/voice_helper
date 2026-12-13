@@ -70,4 +70,4 @@ The initial SQLite database is local to the current Windows user profile. This M
 
 ## Verification
 
-Implementation and unit tests have been added. Windows CI verification is pending. The database is stored under `%LOCALAPPDATA%\\Voice Helper\\profile.db`; profile text is not encrypted by the application. The UI discloses local storage and the exact categories of data transmitted when LLM hints are enabled.
+Implementation and unit tests have been added. Windows CI verification is pending. The database is stored under `%LOCALAPPDATA%\Voice Helper\profile.db`; profile text is not encrypted by the application. The UI discloses local storage and the exact categories of data transmitted when LLM hints are enabled.
