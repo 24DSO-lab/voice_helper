@@ -103,7 +103,7 @@ func TestSystemSessionRequiresAPIKey(t *testing.T) {
 	session := newSystemSession(make(chan audio.Frame), DeepgramConfig{}, func(context.Context, DeepgramConfig) (streamConnection, error) {
 		t.Fatal("connection factory must not be called without an API key")
 		return nil, nil
-	})
+	}, nil, nil)
 	if err := session.Start(context.Background()); !errors.Is(err, ErrMissingDeepgramAPIKey) {
 		t.Fatalf("Start() error = %v, want %v", err, ErrMissingDeepgramAPIKey)
 	}
