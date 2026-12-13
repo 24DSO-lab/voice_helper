@@ -44,6 +44,10 @@ type streamStats struct {
 }
 
 func main() {
+	os.Exit(run())
+}
+
+func run() int {
 	var (
 		renderDevice string
 		micDevice    string
@@ -57,7 +61,7 @@ func main() {
 
 	if flag.NArg() != 0 {
 		flag.Usage()
-		os.Exit(2)
+		return 2
 	}
 
 	log.Println("Audio capture spike: no audio is written to disk or sent over the network.")
@@ -148,9 +152,10 @@ func main() {
 	printLevels(stats)
 
 	if stats["system"].failed || stats["microphone"].failed {
-		os.Exit(1)
+		return 1
 	}
 	log.Println("capture test completed without stream errors")
+	return 0
 }
 
 func printDevices() {
@@ -176,18 +181,18 @@ func printDevices() {
 	}
 }
 
-func openAudioStream(name, deviceID string) (*wasapi.Stream, int, error) {
+func openAudioStream(name, deviceID string) (*wasapi.Stream, error) {
 	config := wasapi.Config{
 		Rate: sampleRate, Channels: 1, Format: wasapi.F32, Buffer: 50 * time.Millisecond,
 	}
 	if name == "system" {
 		config.Channels = 2
 		stream, err := wasapi.OpenLoopback(deviceID, config)
-		return stream, 2, err
+		return stream, err
 	}
 
 	stream, err := wasapi.OpenCapture(deviceID, config)
-	return stream, 1, err
+	return stream, err
 }
 
 func runStream(
@@ -206,7 +211,7 @@ func runStream(
 			return
 		}
 
-		stream, _, err := openAudioStream(name, deviceID)
+		stream, err := openAudioStream(name, deviceID)
 		if err != nil {
 			if !isRecoverableDeviceError(err) {
 				sendStreamEvent(ctx, events, streamEvent{
