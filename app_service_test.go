@@ -54,3 +54,10 @@ func TestAudioStatusConversion(t *testing.T) {
 		t.Fatalf("unexpected microphone status: %+v", got.Microphone)
 	}
 }
+
+func TestStartAudioCaptureRequiresConsent(t *testing.T) {
+	service := &AppService{}
+	if err := service.StartAudioCapture(false); err == nil {
+		t.Fatal("StartAudioCapture(false) must reject capture without confirmation")
+	}
+}
