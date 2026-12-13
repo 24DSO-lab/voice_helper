@@ -33,6 +33,13 @@ const {
   profileError,
   isTogglingLLM,
   llmError,
+  providerSettings,
+  deepgramAPIKeyInput,
+  llmAPIKeyInput,
+  isLoadingProviderSettings,
+  isSavingProviderSettings,
+  providerSettingsError,
+  providerSettingsSaved,
   isStartingTranscription,
   isStoppingTranscription,
   transcriptionError,
@@ -128,6 +135,7 @@ onMounted(() => {
   void appStore.refreshAudioStatus();
   void appStore.refreshTranscriptionStatus();
   void appStore.refreshLLMStatus();
+  void appStore.refreshProviderSettings();
   void appStore.refreshCandidateProfile();
 });
 
@@ -217,7 +225,7 @@ onUnmounted(() => {
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-sm font-semibold text-slate-100">Языковая модель (LLM)</h2>
-          <p class="mt-1 text-xs text-slate-500">Настройка через переменные окружения Go</p>
+          <p class="mt-1 text-xs text-slate-500">Настройки подключения к внешним сервисам</p>
         </div>
         <span
           class="rounded-full px-2.5 py-1 text-[11px]"
@@ -228,6 +236,68 @@ onUnmounted(() => {
           {{ llmStatus.state === "unconfigured" ? "Не настроена" : llmStatus.state === "invalid" ? "Ошибка конфигурации" : llmStatus.state === "generating" ? "Генерация подсказки" : llmStatus.state === "error" ? "Ошибка запроса" : llmStatus.enabled ? "Включена" : "Выключена" }}
         </span>
       </div>
+
+      <div class="mt-5 grid gap-5 lg:grid-cols-2">
+        <div class="space-y-3">
+          <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-300">Распознавание речи · Deepgram Nova-3</h3>
+          <div>
+            <label for="deepgram-key" class="mb-1 block text-xs text-slate-400">API-ключ</label>
+            <input id="deepgram-key" v-model="deepgramAPIKeyInput" type="password" autocomplete="new-password" placeholder="Вставь ключ Deepgram" class="w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 outline-none focus:border-blue-400/50" />
+            <p class="mt-1 text-[11px] text-slate-500">{{ providerSettings.deepgramAPIKeyConfigured ? "Ключ сохранён в Windows Credential Manager. Пустое поле оставит его без изменений." : "Ключ ещё не сохранён." }}</p>
+          </div>
+          <div>
+            <label for="deepgram-endpointing" class="mb-1 block text-xs text-slate-400">Пауза для завершения реплики (мс)</label>
+            <input id="deepgram-endpointing" v-model.number="providerSettings.deepgramEndpointing" type="number" min="100" max="5000" step="50" class="w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 outline-none focus:border-blue-400/50" />
+          </div>
+          <button v-if="providerSettings.deepgramAPIKeyConfigured" type="button" class="text-xs text-rose-300 hover:text-rose-200" @click="appStore.clearProviderCredential('deepgram')">Удалить ключ Deepgram</button>
+        </div>
+        <div class="space-y-3">
+          <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-300">Генерация подсказок · OpenAI-compatible</h3>
+          <div>
+            <label for="llm-base-url" class="mb-1 block text-xs text-slate-400">API Base URL</label>
+            <input id="llm-base-url" v-model.trim="providerSettings.llmBaseUrl" type="url" placeholder="https://api.example.com/v1" class="w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 outline-none focus:border-blue-400/50" />
+          </div>
+          <div>
+            <label for="llm-model" class="mb-1 block text-xs text-slate-400">Модель</label>
+            <input id="llm-model" v-model.trim="providerSettings.llmModel" type="text" placeholder="Название модели провайдера" class="w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 outline-none focus:border-blue-400/50" />
+          </div>
+          <div>
+            <label for="llm-key" class="mb-1 block text-xs text-slate-400">API-ключ</label>
+            <input id="llm-key" v-model="llmAPIKeyInput" type="password" autocomplete="new-password" placeholder="Вставь ключ LLM-провайдера" class="w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 outline-none focus:border-blue-400/50" />
+            <p class="mt-1 text-[11px] text-slate-500">{{ providerSettings.llmApiKeyConfigured ? "Ключ сохранён в Windows Credential Manager. Пустое поле оставит его без изменений." : "Ключ ещё не сохранён (для локальных серверов может быть не нужен)." }}</p>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label for="llm-timeout" class="mb-1 block text-xs text-slate-400">Таймаут</label>
+              <input id="llm-timeout" v-model.trim="providerSettings.llmTimeout" type="text" placeholder="30s" class="w-full rounded-lg border border-white/10 bg-slate-950/70 px-2 py-2 text-xs text-slate-200" />
+            </div>
+            <div>
+              <label for="llm-tokens" class="mb-1 block text-xs text-slate-400">Токены</label>
+              <input id="llm-tokens" v-model.number="providerSettings.llmMaxTokens" type="number" min="1" max="4096" class="w-full rounded-lg border border-white/10 bg-slate-950/70 px-2 py-2 text-xs text-slate-200" />
+            </div>
+            <div>
+              <label for="llm-temperature" class="mb-1 block text-xs text-slate-400">Температура</label>
+              <input id="llm-temperature" v-model.number="providerSettings.llmTemperature" type="number" min="0" max="2" step="0.1" class="w-full rounded-lg border border-white/10 bg-slate-950/70 px-2 py-2 text-xs text-slate-200" />
+            </div>
+          </div>
+          <label class="flex items-start gap-2 text-xs text-slate-400">
+            <input v-model="providerSettings.llmAllowInsecureLocalHttp" type="checkbox" class="mt-0.5 accent-blue-400" />
+            Разрешить HTTP только для локального loopback-адреса (localhost / 127.0.0.1)
+          </label>
+          <button v-if="providerSettings.llmApiKeyConfigured" type="button" class="text-xs text-rose-300 hover:text-rose-200" @click="appStore.clearProviderCredential('llm')">Удалить ключ LLM</button>
+        </div>
+      </div>
+      <div class="mt-4 flex flex-wrap items-center gap-3">
+        <button type="button" class="rounded-lg bg-blue-500 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-400 disabled:opacity-40" :disabled="isLoadingProviderSettings || isSavingProviderSettings" @click="appStore.saveProviderSettings()">
+          {{ isSavingProviderSettings ? "Сохранение..." : "Сохранить настройки" }}
+        </button>
+        <span class="text-[11px] text-amber-300">Изменения вступят в силу после перезапуска приложения.</span>
+        <span v-if="providerSettingsSaved" class="text-[11px] text-emerald-300">Настройки сохранены.</span>
+      </div>
+      <p class="mt-2 text-[11px] leading-5 text-slate-500">
+        API-ключи передаются напрямую Go backend и сохраняются в Windows Credential Manager. Они не записываются в профиль SQLite и не возвращаются интерфейсу. Пустое поле ключа не удаляет ранее сохранённый ключ.
+      </p>
+      <p v-if="providerSettingsError" class="mt-2 text-xs text-rose-300" role="alert">{{ providerSettingsError }}</p>
       <div class="mt-3 grid gap-2 text-xs text-slate-400 sm:grid-cols-2">
         <p>Провайдер: <span class="text-slate-200">{{ llmStatus.provider }}</span></p>
         <p>Модель: <span class="text-slate-200">{{ llmStatus.model || "не выбрана" }}</span></p>
