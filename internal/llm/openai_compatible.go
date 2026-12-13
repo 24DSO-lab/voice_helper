@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -16,32 +17,35 @@ import (
 
 const (
 	defaultRequestTimeout = 30 * time.Second
+	maxRequestTimeout     = 2 * time.Minute
 	defaultMaxResponse    = 1 << 20
+	maxConfiguredResponse = 4 << 20
 	defaultMaxTokens      = 256
+	maxConfiguredTokens   = 4096
 	maxTemperature        = 2.0
 )
 
 // OpenAICompatibleConfig configures an OpenAI Chat Completions-compatible endpoint.
 // APIKey is held only by this Go-side provider instance.
 type OpenAICompatibleConfig struct {
-	BaseURL               string
-	APIKey                string
-	Model                 string
-	Timeout               time.Duration
-	MaxResponseBytes      int64
-	MaxTokens             int
-	Temperature           float64
+	BaseURL                string
+	APIKey                 string
+	Model                  string
+	Timeout                time.Duration
+	MaxResponseBytes       int64
+	MaxTokens              int
+	Temperature            float64
 	AllowInsecureLocalHTTP bool
 }
 
 // OpenAICompatibleProvider implements Provider using the Chat Completions wire format.
 type OpenAICompatibleProvider struct {
-	endpoint string
-	apiKey   string
-	model    string
-	client   *http.Client
-	maxBytes int64
-	maxTokens int
+	endpoint    string
+	apiKey      string
+	model       string
+	client      *http.Client
+	maxBytes    int64
+	maxTokens   int
 	temperature float64
 }
 
@@ -55,7 +59,7 @@ func NewOpenAICompatibleProvider(cfg OpenAICompatibleConfig) (*OpenAICompatibleP
 	if model == "" {
 		return nil, errors.New("LLM model is required")
 	}
-	if cfg.Temperature < 0 || cfg.Temperature > maxTemperature {
+	if math.IsNaN(cfg.Temperature) || math.IsInf(cfg.Temperature, 0) || cfg.Temperature < 0 || cfg.Temperature > maxTemperature {
 		return nil, fmt.Errorf("LLM temperature must be between 0 and %.1f", maxTemperature)
 	}
 
@@ -77,22 +81,31 @@ func NewOpenAICompatibleProvider(cfg OpenAICompatibleConfig) (*OpenAICompatibleP
 	if timeout <= 0 {
 		timeout = defaultRequestTimeout
 	}
+	if timeout > maxRequestTimeout {
+		return nil, fmt.Errorf("LLM timeout must not exceed %s", maxRequestTimeout)
+	}
 	maxBytes := cfg.MaxResponseBytes
 	if maxBytes <= 0 {
 		maxBytes = defaultMaxResponse
+	}
+	if maxBytes > maxConfiguredResponse {
+		return nil, fmt.Errorf("LLM response limit must not exceed %d bytes", maxConfiguredResponse)
 	}
 	maxTokens := cfg.MaxTokens
 	if maxTokens <= 0 {
 		maxTokens = defaultMaxTokens
 	}
+	if maxTokens > maxConfiguredTokens {
+		return nil, fmt.Errorf("LLM max tokens must not exceed %d", maxConfiguredTokens)
+	}
 
 	return &OpenAICompatibleProvider{
-		endpoint: strings.TrimRight(baseURL, "/") + "/chat/completions",
-		apiKey: strings.TrimSpace(cfg.APIKey),
-		model: model,
-		client: &http.Client{Timeout: timeout},
-		maxBytes: maxBytes,
-		maxTokens: maxTokens,
+		endpoint:    strings.TrimRight(baseURL, "/") + "/chat/completions",
+		apiKey:      strings.TrimSpace(cfg.APIKey),
+		model:       model,
+		client:      &http.Client{Timeout: timeout},
+		maxBytes:    maxBytes,
+		maxTokens:   maxTokens,
 		temperature: cfg.Temperature,
 	}, nil
 }
