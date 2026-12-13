@@ -72,6 +72,15 @@ type QuestionEvent struct {
 	Reason string `json:"reason"`
 }
 
+type LLMStatus struct {
+	State string `json:"state"`
+	Provider string `json:"provider"`
+	Model string `json:"model,omitempty"`
+	BaseURL string `json:"baseUrl,omitempty"`
+	TransmissionEnabled bool `json:"transmissionEnabled"`
+	Error string `json:"error,omitempty"`
+}
+
 func (s *AppService) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	s.mu.Lock()
 	s.ctx = ctx
