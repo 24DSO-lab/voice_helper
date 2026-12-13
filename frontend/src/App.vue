@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from "vue";
+import { onMounted, onUnmounted } from "vue";
 import { storeToRefs } from "pinia";
 import { Events } from "@wailsio/runtime";
 import { useAppStore, type AudioStatus, type AudioStreamStatus } from "./stores/app";
@@ -14,8 +14,6 @@ const {
   isStoppingAudio,
   audioError,
 } = storeToRefs(appStore);
-const participantConsentConfirmed = ref(false);
-
 const stateLabels: Record<string, string> = {
   stopped: "Остановлен",
   starting: "Запуск",
@@ -117,8 +115,8 @@ onUnmounted(() => {
           <button
             type="button"
             class="rounded-lg bg-blue-500 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-400 disabled:cursor-not-allowed disabled:opacity-40"
-            :disabled="!participantConsentConfirmed || audioStatus.running || isStartingAudio || isStoppingAudio"
-            @click="appStore.startAudioCapture(participantConsentConfirmed)"
+            :disabled="audioStatus.running || isStartingAudio || isStoppingAudio"
+            @click="appStore.startAudioCapture()"
           >
             {{ isStartingAudio ? "Запуск..." : "Начать захват" }}
           </button>
@@ -133,20 +131,9 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <label class="mt-5 flex cursor-pointer items-start gap-3 rounded-xl border border-white/10 bg-slate-950/50 p-3">
-        <input
-          v-model="participantConsentConfirmed"
-          type="checkbox"
-          class="mt-0.5 size-4 accent-blue-400"
-        />
-        <span class="text-xs leading-5 text-slate-400">
-          Я уведомил(а) участников разговора о захвате аудио и получил(а) необходимое согласие.
-        </span>
-      </label>
-
-      <p class="mt-3 text-xs leading-5 text-slate-500">
-        Аудио обрабатывается локально. Эта версия не записывает его на диск и не отправляет
-        внешним сервисам. Перед использованием соблюдайте применимые законы и правила собеседования.
+      <p class="mt-5 text-xs leading-5 text-slate-500">
+        Захват системного звука и микрофона запускается только по нажатию кнопки.
+        Эта версия не записывает аудио на диск и не отправляет его внешним сервисам.
       </p>
 
       <p v-if="audioError" class="mt-3 rounded-lg border border-rose-400/20 bg-rose-400/10 px-3 py-2 text-xs text-rose-300" role="alert">
