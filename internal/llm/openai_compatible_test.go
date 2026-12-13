@@ -1,7 +1,7 @@
 package llm
 
 import (
-	"context"
+	"context"\n\t"errors"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"\n\t"math"
