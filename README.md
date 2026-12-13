@@ -19,7 +19,7 @@ Audio capture, transcription, question detection, LLM suggestions, and persisten
 
 - Windows 10/11.
 - Go 1.26 or later.
-- Node.js and npm.
+- Node.js 20.19+ or 22.12+, and npm.
 - WebView2 Runtime (normally present on Windows 10/11).
 
 ## Development setup
