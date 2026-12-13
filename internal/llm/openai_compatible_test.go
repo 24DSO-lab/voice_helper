@@ -2,11 +2,11 @@ package llm
 
 import (
 	"context"
-	"errors"
 	"encoding/json"
+	"errors"
+	"math"
 	"net/http"
 	"net/http/httptest"
-	"math"
 	"strings"
 	"testing"
 	"time"
