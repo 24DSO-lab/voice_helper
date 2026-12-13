@@ -25,6 +25,7 @@ type PCMConverter struct {
 	totalInput int64
 	nextOutput float64
 	cutoff     float64
+	flushed    bool
 }
 
 func NewPCMConverter(inputRate, channels, outputRate int) (*PCMConverter, error) {
@@ -47,6 +48,9 @@ func NewPCMConverter(inputRate, channels, outputRate int) (*PCMConverter, error)
 // Convert accepts complete interleaved float32 frames. Incomplete samples or
 // channel frames are rejected rather than silently shifting channel alignment.
 func (c *PCMConverter) Convert(input []byte) ([]byte, error) {
+	if c.flushed {
+		return nil, errors.New("PCM converter has been flushed")
+	}
 	frameBytes := c.channels * float32Bytes
 	if len(input)%frameBytes != 0 {
 		return nil, fmt.Errorf("PCM input length %d is not a multiple of frame size %d", len(input), frameBytes)
@@ -90,6 +94,26 @@ func (c *PCMConverter) Convert(input []byte) ([]byte, error) {
 		c.samples = retained
 		c.baseIndex += discard
 	}
+	return output, nil
+}
+
+
+// Flush emits the samples delayed by the FIR filter's look-ahead window.
+// Call it once when the source stream ends; subsequent Convert calls are rejected.
+func (c *PCMConverter) Flush() ([]byte, error) {
+	if c.flushed {
+		return nil, nil
+	}
+	c.flushed = true
+
+	ratio := float64(c.inputRate) / float64(c.outputRate)
+	output := make([]byte, 0, int(math.Ceil(float64(c.totalInput)/ratio-c.nextOutput/ratio))*2)
+	for c.nextOutput < float64(c.totalInput) {
+		output = appendInt16(output, c.filteredSample(c.nextOutput))
+		c.nextOutput += ratio
+	}
+	c.samples = nil
+	c.baseIndex = c.totalInput
 	return output, nil
 }
 
