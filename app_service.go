@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/24dso-lab/voice_helper/internal/audio"
+	"github.com/24dso-lab/voice_helper/internal/questiondetector"
 	"github.com/24dso-lab/voice_helper/internal/transcription"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -60,6 +61,12 @@ type TranscriptEvent struct {
 	SpeechFinal bool `json:"speechFinal"`
 	Start float64 `json:"start"`
 	Duration float64 `json:"duration"`
+}
+
+type QuestionEvent struct {
+	Source string `json:"source"`
+	Text string `json:"text"`
+	Reason string `json:"reason"`
 }
 
 func (s *AppService) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
@@ -196,6 +203,7 @@ func (s *AppService) StartTranscription() error {
 		}
 	}
 
+	detector := questiondetector.New()
 	session := transcription.NewSystemSession(systemFrames, transcription.DeepgramConfig{
 		APIKey: os.Getenv("DEEPGRAM_API_KEY"),
 	}, func(result transcription.TranscriptResult) {
@@ -207,6 +215,11 @@ func (s *AppService) StartTranscription() error {
 				Source:"system", Text:result.Text, IsFinal:result.IsFinal,
 				SpeechFinal:result.SpeechFinal, Start:result.Start, Duration:result.Duration,
 			})
+			if question, ok := detector.Add(result.Text, result.IsFinal, result.SpeechFinal); ok {
+				app.Event.Emit("question:detected", QuestionEvent{
+					Source:"system", Text:question.Text, Reason:question.Reason,
+				})
+			}
 		}
 	}, func(state, message string) {
 		s.mu.Lock()
