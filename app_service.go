@@ -2,15 +2,19 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
 	"github.com/24dso-lab/voice_helper/internal/audio"
 	"github.com/24dso-lab/voice_helper/internal/llm"
+	"github.com/24dso-lab/voice_helper/internal/profile"
 	"github.com/24dso-lab/voice_helper/internal/questiondetector"
+	"github.com/24dso-lab/voice_helper/internal/storage"
 	"github.com/24dso-lab/voice_helper/internal/transcription"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -33,6 +37,8 @@ type AppService struct {
 	llmCancel context.CancelFunc
 	llmGeneration uint64
 	llmLastRequest time.Time
+	profileDB *sql.DB
+	profileStore *profile.SQLiteStore
 }
 
 type AudioStreamStatus struct {
@@ -100,7 +106,80 @@ func (s *AppService) ServiceStartup(ctx context.Context, _ application.ServiceOp
 	s.mu.Unlock()
 
 	s.loadLLMConfiguration()
+	s.initializeProfileStorage()
 	return nil
+}
+
+
+func (s *AppService) initializeProfileStorage() {
+	configDir, err := os.UserConfigDir()
+	if err != nil {
+		return
+	}
+	databasePath := filepath.Join(configDir, "Voice Helper", "profile.db")
+	db, err := storage.OpenSQLite(databasePath)
+	if err != nil {
+		return
+	}
+	store, err := profile.NewSQLiteStore(db)
+	if err != nil {
+		_ = db.Close()
+		return
+	}
+	s.mu.Lock()
+	s.profileDB = db
+	s.profileStore = store
+	s.mu.Unlock()
+}
+
+// GetCandidateProfile returns the locally stored resume and vacancy text.
+func (s *AppService) GetCandidateProfile() (profile.Profile, error) {
+	s.mu.RLock()
+	store := s.profileStore
+	s.mu.RUnlock()
+	if store == nil {
+		return profile.Profile{}, errors.New("profile storage is unavailable")
+	}
+	return store.Get()
+}
+
+// SaveCandidateProfile stores the candidate-provided resume and vacancy text locally.
+func (s *AppService) SaveCandidateProfile(candidate profile.Profile) error {
+	if err := candidate.Validate(); err != nil {
+		return err
+	}
+	s.mu.RLock()
+	store := s.profileStore
+	s.mu.RUnlock()
+	if store == nil {
+		return errors.New("profile storage is unavailable")
+	}
+	return store.Save(candidate)
+}
+
+// ClearCandidateProfile deletes the locally stored candidate profile.
+func (s *AppService) ClearCandidateProfile() error {
+	s.mu.RLock()
+	store := s.profileStore
+	s.mu.RUnlock()
+	if store == nil {
+		return errors.New("profile storage is unavailable")
+	}
+	return store.Clear()
+}
+
+func (s *AppService) candidateProfileForHints() profile.Profile {
+	s.mu.RLock()
+	store := s.profileStore
+	s.mu.RUnlock()
+	if store == nil {
+		return profile.Profile{}
+	}
+	candidate, err := store.Get()
+	if err != nil {
+		return profile.Profile{}
+	}
+	return candidate
 }
 
 func (s *AppService) loadLLMConfiguration() {
@@ -227,7 +306,7 @@ func (s *AppService) handleDetectedQuestion(question QuestionEvent) {
 	s.mu.Unlock()
 	s.publishLLMStatus()
 
-	messages, err := llm.BuildHintMessages(question.Text)
+	messages, err := llm.BuildHintMessages(question.Text, s.candidateProfileForHints())
 	if err != nil {
 		s.finishLLMGeneration(generation, question.Text, "", err)
 		return
@@ -278,7 +357,18 @@ func (s *AppService) publishLLMStatus() {
 
 func (s *AppService) ServiceShutdown() error {
 	_ = s.DisableLLMGeneration()
-	return s.StopAudioCapture()
+	err := s.StopAudioCapture()
+	s.mu.Lock()
+	db := s.profileDB
+	s.profileDB = nil
+	s.profileStore = nil
+	s.mu.Unlock()
+	if db != nil {
+		if closeErr := db.Close(); err == nil {
+			err = closeErr
+		}
+	}
+	return err
 }
 
 func (s *AppService) GetRuntimeStatus() string { return "ready" }
