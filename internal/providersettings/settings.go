@@ -19,18 +19,18 @@ const (
 )
 
 type Settings struct {
-	DeepgramEndpointing       int     \`json:"deepgramEndpointing"\`
-	LLMBaseURL                string  \`json:"llmBaseUrl"\`
-	LLMModel                  string  \`json:"llmModel"\`
-	LLMTimeout                string  \`json:"llmTimeout"\`
-	LLMMaxTokens              int     \`json:"llmMaxTokens"\`
-	LLMTemperature            float64 \`json:"llmTemperature"\`
-	LLMAllowInsecureLocalHTTP bool    \`json:"llmAllowInsecureLocalHttp"\`
+	DeepgramEndpointing       int     `json:"deepgramEndpointing"`
+	LLMBaseURL                string  `json:"llmBaseUrl"`
+	LLMModel                  string  `json:"llmModel"`
+	LLMTimeout                string  `json:"llmTimeout"`
+	LLMMaxTokens              int     `json:"llmMaxTokens"`
+	LLMTemperature            float64 `json:"llmTemperature"`
+	LLMAllowInsecureLocalHTTP bool    `json:"llmAllowInsecureLocalHttp"`
 }
 
 type CredentialStatus struct {
-	DeepgramConfigured bool \`json:"deepgramConfigured"\`
-	LLMConfigured      bool \`json:"llmConfigured"\`
+	DeepgramConfigured bool `json:"deepgramConfigured"`
+	LLMConfigured      bool `json:"llmConfigured"`
 }
 
 func Defaults() Settings {
