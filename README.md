@@ -4,16 +4,17 @@ Windows desktop assistant for interview sessions. The application is designed to
 
 The candidate remains in control of what to say.
 
-## Current scaffold
+## Current implementation
 
 - Wails v3 desktop application with Go backend.
-- Vue 3 + TypeScript frontend using Composition API.
-- Pinia for frontend state.
-- Tailwind CSS v4 through the Vite plugin.
+- Vue 3 + TypeScript frontend using Composition API, Pinia, and Tailwind CSS v4.
 - Generated, type-safe Wails service bindings.
-- A small backend health check to verify frontend/backend communication.
+- Go-owned Audio Engine with separate WASAPI Loopback and WASAPI Capture pipelines.
+- Independent stream recovery after endpoint invalidation or temporary absence.
+- Bounded, source-specific Go PCM frame queues for future STT integration.
+- Wails lifecycle integration, explicit start/stop controls, participant-consent confirmation, and separate signal meters.
 
-Audio capture, transcription, question detection, LLM suggestions, and persistence are not implemented yet. No audio is captured, stored, or sent anywhere by this scaffold.
+Streaming transcription, question detection, LLM suggestions, and persistence are not implemented. The current Audio Engine does not write audio to disk or send it over the network. The WASAPI v0.1.1 dependency remains an evaluation candidate pending further review and integrated physical soak testing.
 
 ## Requirements
 
@@ -69,7 +70,9 @@ wails3 build
 
 - Native audio capture belongs in Go, not in the WebView.
 - System audio (WASAPI Loopback) and microphone (WASAPI Capture) must remain independent streams.
-- Raw audio is not persisted by default.
+- Raw audio is not persisted or transmitted by the current Audio Engine.
+- Continuous PCM stays in Go and is not passed through Vue/WebView.
+- Capture starts only after explicit user action and participant-consent confirmation.
 - External STT/LLM providers will be isolated behind application-owned interfaces.
 - See [Architecture Decision Records](docs/adr/README.md) for accepted project decisions.
 
@@ -90,4 +93,4 @@ npm run typecheck
 npm run build
 ```
 
-The Windows CI workflow runs these checks and builds the Wails desktop application on a Windows runner. On its first run, it also publishes the generated `go.sum` and `frontend/package-lock.json` as a short-lived artifact so they can be reviewed and committed.
+The Windows CI workflow runs these checks and builds the Wails desktop application on a Windows runner. Physical Windows testing is still required for actual device capture, reconnect, and sustained operation. See [Audio Engine notes](docs/audio-engine.md) and [ADR-0005](docs/adr/0005-go-audio-engine-lifecycle.md). On its first run, it also publishes the generated `go.sum` and `frontend/package-lock.json` as a short-lived artifact so they can be reviewed and committed.
