@@ -24,7 +24,7 @@ Implement a Go-only deterministic detector that:
 - suppresses an immediately repeated identical utterance;
 - emits a **potential question** event, never a claim that the interviewer definitely spoke it.
 
-No LLM call or transcript persistence is introduced in this stage. Russian is the only supported detection language in this MVP stage.
+No LLM call or transcript persistence is introduced in this stage. Russian is the only supported language in this MVP stage, including the Deepgram STT request (language=ru).
 
 ## Consequences
 
@@ -35,7 +35,7 @@ No LLM call or transcript persistence is introduced in this stage. Russian is th
 
 ### Negative / trade-offs
 - Heuristics will miss indirect or unusually phrased questions and can flag non-interviewer system-audio speech.
-- Language coverage is intentionally limited to Russian. English-only utterances are ignored, including those ending in a question mark.
+- Language coverage is intentionally limited to Russian. Deepgram is configured for Russian; English-only utterances are not in scope and are ignored by the question detector, including those ending in a question mark.
 
 ### Follow-up
 - Evaluate precision/recall against real interview transcripts after STT has been physically validated.
