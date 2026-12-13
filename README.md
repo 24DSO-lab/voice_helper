@@ -12,7 +12,7 @@ The candidate remains in control of what to say.
 - Go-owned Audio Engine with separate WASAPI Loopback and WASAPI Capture pipelines.
 - Independent stream recovery after endpoint invalidation or temporary absence.
 - Bounded, source-specific Go PCM frame queues.
-- Go-owned Deepgram Nova-3 streaming session for system audio only, with stateful mono/16 kHz linear16 conversion.
+- Go-owned Deepgram Nova-3 Russian streaming session for system audio only, with stateful mono/16 kHz linear16 conversion.
 - Explicit STT start/stop controls and live interim/final transcript display; microphone PCM remains local.
 - Wails lifecycle integration, separate signal meters, and provider/transmission status events.
 
