@@ -1,0 +1,52 @@
+# Concurrent WASAPI capture spike
+
+This command-line spike evaluates two independent Windows audio streams before the production audio engine is integrated into Wails.
+
+## What it tests
+
+- System output through WASAPI Loopback.
+- The default or selected microphone through WASAPI Capture.
+- Concurrent reads in separate goroutines.
+- Independent format metadata, RMS/peak levels, frame counters, errors, and device-change notifications.
+- Cancellation and stream cleanup on Ctrl+C or after the configured duration.
+
+The spike requests 48 kHz float32 PCM: stereo for system output and mono for the microphone. WASAPI shared mode may convert the requested format to the endpoint's mix format. The actual stream configuration is printed at startup.
+
+**The command does not write audio to disk, transmit it, or retain PCM after processing each meter window.**
+
+## Run on Windows
+
+From the repository root, with Go 1.27.5 installed:
+
+```powershell
+go run ./cmd/audio-spike
+```
+
+The default run lasts 15 minutes. Stop earlier with Ctrl+C. To run for a different duration:
+
+```powershell
+go run ./cmd/audio-spike -duration 30m
+go run ./cmd/audio-spike -duration 0
+```
+
+The command prints active render and capture endpoints. To select a specific endpoint, copy its ID from the listing:
+
+```powershell
+go run ./cmd/audio-spike -render-device "<render-endpoint-id>" -mic-device "<capture-endpoint-id>"
+```
+
+## Baseline verification
+
+1. Confirm both endpoints are listed and the intended defaults are marked.
+2. Start the command and confirm both streams report their negotiated format.
+3. Play system audio and speak into the microphone separately; verify that the corresponding meter responds independently.
+4. Run for at least 10–15 minutes and check that frame counters continue increasing without unexplained stalls or errors.
+5. Stop with Ctrl+C and confirm the process exits promptly.
+6. Repeat with a different microphone or output device where available.
+7. Disconnect/reconnect a device during a run and record the reported event/error behavior. Automatic recovery is not implemented by this spike.
+
+A successful CI build verifies compilation and unit tests only. It does not prove that capture works on a physical Windows audio device or passes the sustained-capture test.
+
+## Current evaluation candidate
+
+The spike uses `github.com/gen2brain/wasapi` v0.1.1 as an evaluation candidate. It is pure Go, has no CGo or third-party module dependencies, and exposes separate capture and loopback streams. It is a newly published pre-v1 library, so this experiment does **not** make it the production dependency. Its lifecycle, device invalidation, format negotiation, and sustained behavior must be validated on supported Windows systems before that decision is made.
