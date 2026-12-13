@@ -18,11 +18,13 @@ Audio capture, transcription, question detection, LLM suggestions, and persisten
 ## Requirements
 
 - Windows 10/11.
-- Go 1.26 or later.
+- Go 1.27.5.
 - Node.js 20.19+ or 22.12+, and npm.
 - WebView2 Runtime (normally present on Windows 10/11).
 
 ## Development setup
+
+Install Go 1.27.5 from the official downloads page: https://go.dev/dl/
 
 Install the Wails v3 CLI:
 
@@ -33,6 +35,7 @@ go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
 Check the local environment:
 
 ```powershell
+go version
 wails3 doctor
 ```
 
