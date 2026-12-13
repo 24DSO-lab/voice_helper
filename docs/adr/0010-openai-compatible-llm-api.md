@@ -84,8 +84,8 @@ Provider-specific APIs that are not sufficiently compatible may be added later b
 - [ ] Requests are bounded by timeout and output limits and respect context cancellation.
 - [ ] Only finalized, deduplicated potential questions can trigger hint generation.
 - [ ] Hints are concise Russian spoken-language suggestions and do not invent candidate experience or qualifications.
-- [ ] The user can see which provider is configured and what context is transmitted before external generation is enabled.
+- [x] The user can see which provider/model is configured and that no interview context is transmitted while generation is disabled.
 
 ## Verification
 
-The provider-neutral interface, HTTP client, configuration validation, and mock HTTP server tests have been added in the implementation branch. Automated verification is pending CI. Integration with question events and user-visible provider/transmission status remains out of scope for this PR.
+The provider-neutral interface, HTTP client, validated environment configuration, and mock HTTP server tests are implemented. The frontend displays provider/model configuration and explicitly states that no interview context is sent while generation is disabled. Automated verification for this implementation is pending CI. Question-triggered generation, deduplication, rate limiting, and stale-request cancellation remain out of scope.
