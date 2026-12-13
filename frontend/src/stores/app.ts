@@ -226,8 +226,9 @@ export const useAppStore = defineStore("app", () => {
       }
       await refreshLLMStatus();
     } catch (error) {
-      llmError.value = error instanceof Error ? error.message : "Не удалось изменить состояние LLM";
+      const message = error instanceof Error ? error.message : "Не удалось изменить состояние LLM";
       await refreshLLMStatus();
+      llmError.value = message;
     } finally {
       isTogglingLLM.value = false;
     }
