@@ -94,8 +94,8 @@ func TestSystemSessionSendsOnlySystemFrames(t *testing.T) {
 	if len(connection.sent) != 1 {
 		t.Fatalf("sent %d audio chunks, want exactly one system-audio chunk", len(connection.sent))
 	}
-	if len(connection.sent[0]) == 0 || len(connection.sent[0])%2 != 0 {
-		t.Fatalf("sent invalid linear16 payload length %d", len(connection.sent[0]))
+	if got := len(connection.sent[0]); got != 320 {
+		t.Fatalf("sent linear16 payload length = %d bytes, want 320 bytes (10 ms at 16 kHz mono)", got)
 	}
 }
 
