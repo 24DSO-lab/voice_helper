@@ -1,9 +1,13 @@
 package main
 
 import (
+	"context"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/24dso-lab/voice_helper/internal/audio"
+	"github.com/24dso-lab/voice_helper/internal/llm"
 )
 
 func TestAppServiceGetRuntimeStatus(t *testing.T) {
@@ -59,5 +63,118 @@ func TestStartAudioCaptureRequiresStartedService(t *testing.T) {
 	service := &AppService{}
 	if err := service.StartAudioCapture(); err == nil || err.Error() != "audio service has not started" {
 		t.Fatalf("StartAudioCapture() error = %v, want service-not-started error", err)
+	}
+}
+
+type blockingHintProvider struct {
+	calls chan []llm.Message
+	contexts chan context.Context
+}
+
+func (p *blockingHintProvider) Complete(ctx context.Context, messages []llm.Message) (string, error) {
+	p.calls <- messages
+	p.contexts <- ctx
+	<-ctx.Done()
+	return "", ctx.Err()
+}
+
+func newLLMTestService(provider llm.Provider) *AppService {
+	return &AppService{
+		ctx: context.Background(),
+		llmProvider: provider,
+		llmStatus: LLMStatus{
+			State: "disabled", Provider: "test", Model: "test-model",
+		},
+	}
+}
+
+func TestLLMGenerationRequiresExplicitEnable(t *testing.T) {
+	provider := &blockingHintProvider{
+		calls: make(chan []llm.Message, 1),
+		contexts: make(chan context.Context, 1),
+	}
+	service := newLLMTestService(provider)
+
+	service.handleDetectedQuestion(QuestionEvent{Text: "Как работает Go?"})
+	select {
+	case <-provider.calls:
+		t.Fatal("provider called while LLM generation is disabled")
+	case <-time.After(30 * time.Millisecond):
+	}
+
+	if err := service.EnableLLMGeneration(); err != nil {
+		t.Fatalf("EnableLLMGeneration() error = %v", err)
+	}
+	if status := service.GetLLMStatus(); !status.Enabled || !status.TransmissionEnabled {
+		t.Fatalf("LLM status after enabling = %+v", status)
+	}
+	service.handleDetectedQuestion(QuestionEvent{Text: "Как работает Go?"})
+	select {
+	case messages := <-provider.calls:
+		if len(messages) != 2 || !strings.Contains(messages[1].Content, "Как работает Go?") {
+			t.Fatalf("unexpected prompt: %+v", messages)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("provider was not called after explicit enable")
+	}
+	_ = service.DisableLLMGeneration()
+}
+
+func TestLLMGenerationRateLimitAndStaleRequestCancellation(t *testing.T) {
+	provider := &blockingHintProvider{
+		calls: make(chan []llm.Message, 2),
+		contexts: make(chan context.Context, 2),
+	}
+	service := newLLMTestService(provider)
+	if err := service.EnableLLMGeneration(); err != nil {
+		t.Fatalf("EnableLLMGeneration() error = %v", err)
+	}
+
+	service.handleDetectedQuestion(QuestionEvent{Text: "Первый вопрос?"})
+	firstCtx := <-provider.contexts
+	<-provider.calls
+
+	service.handleDetectedQuestion(QuestionEvent{Text: "Слишком ранний вопрос?"})
+	select {
+	case <-provider.calls:
+		t.Fatal("rate-limited question unexpectedly triggered a request")
+	case <-time.After(30 * time.Millisecond):
+	}
+
+	service.mu.Lock()
+	service.llmLastRequest = time.Now().Add(-llmRequestInterval)
+	service.mu.Unlock()
+	service.handleDetectedQuestion(QuestionEvent{Text: "Следующий вопрос?"})
+
+	select {
+	case <-firstCtx.Done():
+	case <-time.After(time.Second):
+		t.Fatal("stale request was not canceled")
+	}
+	select {
+	case messages := <-provider.calls:
+		if !strings.Contains(messages[1].Content, "Следующий вопрос?") {
+			t.Fatalf("latest request contains unexpected question: %+v", messages)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("latest request was not started")
+	}
+
+	secondCtx := <-provider.contexts
+	_ = service.DisableLLMGeneration()
+	select {
+	case <-secondCtx.Done():
+	case <-time.After(time.Second):
+		t.Fatal("disabling LLM did not cancel the active request")
+	}
+	if status := service.GetLLMStatus(); status.Enabled || status.TransmissionEnabled {
+		t.Fatalf("LLM status after disabling = %+v", status)
+	}
+}
+
+func TestEnableLLMGenerationRequiresConfiguredProvider(t *testing.T) {
+	service := newLLMTestService(nil)
+	if err := service.EnableLLMGeneration(); err == nil {
+		t.Fatal("EnableLLMGeneration() error = nil, want configuration error")
 	}
 }

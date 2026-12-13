@@ -64,7 +64,7 @@ Provider-specific APIs that are not sufficiently compatible may be added later b
 
 ### Follow-up
 - Implement the Go `llm` package, configuration validation, HTTP transport, response parsing, and mock-server tests.
-- Integrate generation only for finalized, deduplicated potential-question events; cancel stale generations and limit request frequency.
+- Generate hints only from finalized, deduplicated potential-question events; use an explicit user toggle, cancel stale requests, and enforce a minimum three-second interval between requests.
 - Add a user-visible provider/transmission status before sending interview context externally.
 - Define profile storage and deletion behavior separately before persisting candidate data.
 
@@ -73,8 +73,8 @@ Provider-specific APIs that are not sufficiently compatible may be added later b
 - [x] Add the provider interface and OpenAI-compatible Chat Completions HTTP client.
 - [x] Add validated runtime configuration for base URL, model, optional API key, timeout, and bounded generation parameters.
 - [x] Add tests for successful responses, malformed responses, HTTP errors, timeouts, cancellation, response limits, and credential redaction.
-- [ ] Integrate question-triggered generation with deduplication, rate limiting, and stale-request cancellation.
-- [ ] Add user-visible provider and data-transmission status.
+- [x] Integrate question-triggered generation from finalized, deduplicated events with a three-second request interval and stale-request cancellation.
+- [x] Add an explicit enable/disable control and user-visible provider/data-transmission status.
 
 ## Acceptance criteria
 
@@ -82,10 +82,10 @@ Provider-specific APIs that are not sufficiently compatible may be added later b
 - [ ] No vendor-specific SDK or response type leaks outside the provider implementation.
 - [ ] API keys never enter frontend bindings, logs, persisted settings, or repository files.
 - [ ] Requests are bounded by timeout and output limits and respect context cancellation.
-- [ ] Only finalized, deduplicated potential questions can trigger hint generation.
-- [ ] Hints are concise Russian spoken-language suggestions and do not invent candidate experience or qualifications.
-- [x] The user can see which provider/model is configured and that no interview context is transmitted while generation is disabled.
+- [x] Only finalized, deduplicated potential questions can trigger hint generation.
+- [x] Hints are concise Russian spoken-language suggestions and do not invent candidate experience or qualifications.
+- [x] The user can enable/disable transmission and can see that only detected question text is sent while enabled; no interview context is transmitted while disabled.
 
 ## Verification
 
-The provider-neutral interface, HTTP client, validated environment configuration, and mock HTTP server tests are implemented. The frontend displays provider/model configuration and explicitly states that no interview context is sent while generation is disabled. Automated verification for this implementation is pending CI. Question-triggered generation, deduplication, rate limiting, and stale-request cancellation remain out of scope.
+The provider-neutral interface, HTTP client, validated environment configuration, safe Russian prompt builder, and mock HTTP server tests are implemented. The application invokes generation only from finalized potential-question events. LLM transmission is disabled by default and requires an explicit UI action; only detected question text is sent. Requests are limited to one every three seconds, newer eligible requests cancel stale in-flight requests, and disabling LLM or stopping transcription cancels generation. Unit tests cover prompt policy, explicit enablement, rate limiting, and cancellation. CI verification is pending.

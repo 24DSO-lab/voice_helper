@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/24dso-lab/voice_helper/internal/audio"
 	"github.com/24dso-lab/voice_helper/internal/llm"
@@ -28,6 +29,10 @@ type AppService struct {
 	transcriptionError string
 	llmProvider llm.Provider
 	llmStatus LLMStatus
+	llmEnabled bool
+	llmCancel context.CancelFunc
+	llmGeneration uint64
+	llmLastRequest time.Time
 }
 
 type AudioStreamStatus struct {
@@ -74,10 +79,16 @@ type QuestionEvent struct {
 
 type LLMStatus struct {
 	State string `json:"state"`
+	Enabled bool `json:"enabled"`
 	Provider string `json:"provider"`
 	Model string `json:"model,omitempty"`
 	TransmissionEnabled bool `json:"transmissionEnabled"`
 	Error string `json:"error,omitempty"`
+}
+
+type LLMHintEvent struct {
+	Question string `json:"question"`
+	Text string `json:"text"`
 }
 
 func (s *AppService) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
@@ -130,21 +141,143 @@ func (s *AppService) loadLLMConfiguration() {
 	s.mu.Lock()
 	s.llmProvider = provider
 	s.llmStatus = LLMStatus{
-		State: "configured", Provider: "OpenAI-compatible", Model: config.Model,
-		TransmissionEnabled: false,
+		State: "disabled", Provider: "OpenAI-compatible", Model: config.Model,
+		Enabled: false, TransmissionEnabled: false,
 	}
 	s.mu.Unlock()
 }
 
-// GetLLMStatus reports non-secret provider configuration. It never returns
-// the API key and does not enable or initiate external LLM requests.
+// GetLLMStatus reports non-secret provider and generation state.
 func (s *AppService) GetLLMStatus() LLMStatus {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.llmStatus
 }
 
+// EnableLLMGeneration explicitly permits detected questions to be sent to the configured provider.
+func (s *AppService) EnableLLMGeneration() error {
+	s.mu.Lock()
+	if s.llmProvider == nil {
+		s.mu.Unlock()
+		return errors.New("LLM provider is not configured")
+	}
+	if s.ctx == nil {
+		s.mu.Unlock()
+		return errors.New("application service has not started")
+	}
+	if s.llmEnabled {
+		s.mu.Unlock()
+		return nil
+	}
+	s.llmEnabled = true
+	s.llmStatus.Enabled = true
+	s.llmStatus.State = "enabled"
+	s.llmStatus.TransmissionEnabled = true
+	s.llmStatus.Error = ""
+	s.mu.Unlock()
+	s.publishLLMStatus()
+	return nil
+}
+
+// DisableLLMGeneration prevents future requests and cancels any in-flight generation.
+func (s *AppService) DisableLLMGeneration() error {
+	s.mu.Lock()
+	s.llmEnabled = false
+	s.llmGeneration++
+	cancel := s.llmCancel
+	s.llmCancel = nil
+	s.llmStatus.Enabled = false
+	s.llmStatus.TransmissionEnabled = false
+	s.llmStatus.Error = ""
+	if s.llmProvider != nil {
+		s.llmStatus.State = "disabled"
+	}
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	s.publishLLMStatus()
+	return nil
+}
+
+const llmRequestInterval = 3 * time.Second
+
+func (s *AppService) handleDetectedQuestion(question QuestionEvent) {
+	s.mu.Lock()
+	if !s.llmEnabled || s.llmProvider == nil || s.ctx == nil {
+		s.mu.Unlock()
+		return
+	}
+	now := time.Now()
+	if !s.llmLastRequest.IsZero() && now.Sub(s.llmLastRequest) < llmRequestInterval {
+		s.mu.Unlock()
+		return
+	}
+	if s.llmCancel != nil {
+		s.llmCancel()
+	}
+	s.llmGeneration++
+	generation := s.llmGeneration
+	ctx, cancel := context.WithCancel(s.ctx)
+	s.llmCancel = cancel
+	s.llmLastRequest = now
+	provider := s.llmProvider
+	s.llmStatus.State = "generating"
+	s.llmStatus.Error = ""
+	s.mu.Unlock()
+	s.publishLLMStatus()
+
+	messages, err := llm.BuildHintMessages(question.Text)
+	if err != nil {
+		s.finishLLMGeneration(generation, question.Text, "", err)
+		return
+	}
+	go func() {
+		hint, err := provider.Complete(ctx, messages)
+		s.finishLLMGeneration(generation, question.Text, hint, err)
+	}()
+}
+
+func (s *AppService) finishLLMGeneration(generation uint64, question, hint string, err error) {
+	s.mu.Lock()
+	if generation != s.llmGeneration || !s.llmEnabled {
+		s.mu.Unlock()
+		return
+	}
+	if s.llmCancel != nil {
+		s.llmCancel()
+		s.llmCancel = nil
+	}
+	s.llmStatus.State = "enabled"
+	s.llmStatus.Error = ""
+	if err != nil && !errors.Is(err, context.Canceled) {
+		s.llmStatus.State = "error"
+		s.llmStatus.Error = "Не удалось получить подсказку от LLM"
+	}
+	app := s.app
+	status := s.llmStatus
+	s.mu.Unlock()
+	if app != nil && err == nil {
+		app.Event.Emit("llm:hint", LLMHintEvent{Question: question, Text: hint})
+	}
+	if app != nil {
+		app.Event.Emit("llm:status", status)
+	}
+}
+
+func (s *AppService) publishLLMStatus() {
+	s.mu.RLock()
+	app := s.app
+	status := s.llmStatus
+	s.mu.RUnlock()
+	if app != nil {
+		app.Event.Emit("llm:status", status)
+	}
+}
+
+
 func (s *AppService) ServiceShutdown() error {
+	_ = s.DisableLLMGeneration()
 	return s.StopAudioCapture()
 }
 
@@ -280,11 +413,13 @@ func (s *AppService) StartTranscription() error {
 				Source:"system", Text:result.Text, IsFinal:result.IsFinal,
 				SpeechFinal:result.SpeechFinal, Start:result.Start, Duration:result.Duration,
 			})
-			if question, ok := detector.Add(result.Text, result.IsFinal, result.SpeechFinal); ok {
-				app.Event.Emit("question:detected", QuestionEvent{
-					Source:"system", Text:question.Text, Reason:question.Reason,
-				})
+		}
+		if question, ok := detector.Add(result.Text, result.IsFinal, result.SpeechFinal); ok {
+			event := QuestionEvent{Source: "system", Text: question.Text, Reason: question.Reason}
+			if app != nil {
+				app.Event.Emit("question:detected", event)
 			}
+			s.handleDetectedQuestion(event)
 		}
 	}, func(state, message string) {
 		s.mu.Lock()
@@ -296,6 +431,9 @@ func (s *AppService) StartTranscription() error {
 		}
 		s.mu.Unlock()
 		s.publishTranscriptionStatus()
+		if state == "failed" || state == "stopped" {
+			_ = s.DisableLLMGeneration()
+		}
 	})
 
 	s.mu.Lock()
@@ -321,6 +459,7 @@ func (s *AppService) StartTranscription() error {
 }
 
 func (s *AppService) StopTranscription() error {
+	_ = s.DisableLLMGeneration()
 	s.mu.Lock()
 	session := s.transcription
 	s.transcription = nil
