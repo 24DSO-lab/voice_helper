@@ -1,0 +1,96 @@
+# Architecture Decision Records
+
+This directory contains the project's durable architecture decisions and their implementation/verification status.
+
+## Principles
+
+- Create an ADR for a significant decision that affects architecture, technology, security, privacy, data, or long-term maintenance.
+- Keep one ADR focused on one decision. Do not create an ADR for every routine implementation detail.
+- Write the context and alternatives before recording the decision. Explain important consequences and trade-offs.
+- Accepted ADRs are immutable historical records. If a decision changes, create a new ADR that links to the previous one; mark the previous ADR as `Superseded`.
+- Link relevant ADRs from pull requests and implementation notes.
+- Update implementation checkboxes and verification evidence only after the work has actually been completed or checked.
+- An ADR may be accepted before implementation is complete. Its status must make that distinction clear.
+- Prefer concise, actionable records over speculative technical specifications.
+
+## Status lifecycle
+
+Use one of these statuses:
+
+| Status | Meaning |
+| --- | --- |
+| Proposed | Under discussion; not yet approved. |
+| Accepted | Decision approved; implementation may not have started. |
+| In Progress | Implementation is underway. |
+| Implemented | Planned implementation is complete, but verification may remain. |
+| Verified | Implementation and its acceptance criteria have been checked. |
+| Superseded | Replaced by a later ADR. |
+| Rejected | Considered and explicitly not selected. |
+
+Status describes the current state of the decision and its implementation. Use the Implementation and Verification sections to show concrete progress and evidence.
+
+## Numbering and filenames
+
+- Use monotonically increasing four-digit numbers: `0001`, `0002`, and so on.
+- Use lowercase kebab-case filenames: `NNNN-short-decision-title.md`.
+- Do not reuse numbers, including for rejected or superseded decisions.
+- Add new ADRs to the index below in numerical order.
+
+## Index
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0001](0001-adopt-adr-process.md) | Adopt ADRs as the architecture decision and implementation tracking process | Accepted |
+| [0002](0002-application-technology-stack.md) | Application technology stack | Accepted |
+| [0003](0003-modular-monolith-architecture.md) | Use a modular monolith for application architecture | Accepted |
+| [0004](0004-wasapi-audio-capture-architecture.md) | Capture system audio and microphone as independent Go-managed streams | Accepted |
+
+## ADR template
+
+Copy this template when creating a new record:
+
+```markdown
+# ADR-NNNN: Short decision title
+
+- **Status:** Proposed
+- **Date:** YYYY-MM-DD
+- **Deciders:** Project maintainers
+- **Related:** Links to related ADRs, issues, or pull requests
+
+## Context
+
+What problem or decision needs to be addressed? Include relevant constraints.
+
+## Options considered
+
+1. **Option A** — benefits and drawbacks.
+2. **Option B** — benefits and drawbacks.
+3. **Do nothing / defer** — consequences, where relevant.
+
+## Decision
+
+State the selected option clearly and explain why.
+
+## Consequences
+
+### Positive
+- ...
+
+### Negative / trade-offs
+- ...
+
+### Follow-up
+- ...
+
+## Implementation
+
+- [ ] Concrete implementation task.
+
+## Acceptance criteria
+
+- [ ] Observable condition that must hold.
+
+## Verification
+
+Not yet verified. Add commands, test results, links, or other evidence after checking.
+```
