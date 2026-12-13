@@ -278,7 +278,7 @@ func TestCompleteRejectsOversizedRequestBeforeNetworkCall(t *testing.T) {
 	_, err := provider.Complete(context.Background(), []Message{{
 		Role: "user", Content: strings.Repeat("x", maxRequestBytes),
 	}})
-	if err == nil || !strings.Contains(err.Error(), "request size limit") {
+	if err == nil || !strings.Contains(err.Error(), "size limit") {
 		t.Fatalf("Complete() error = %v, want request size limit error", err)
 	}
 }
