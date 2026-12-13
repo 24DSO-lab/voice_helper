@@ -84,7 +84,10 @@ func (c *PCMConverter) Convert(input []byte) ([]byte, error) {
 		if discard > int64(len(c.samples)) {
 			discard = int64(len(c.samples))
 		}
-		c.samples = c.samples[discard:]
+		remaining := len(c.samples) - int(discard)
+		retained := make([]float64, remaining)
+		copy(retained, c.samples[discard:])
+		c.samples = retained
 		c.baseIndex += discard
 	}
 	return output, nil
