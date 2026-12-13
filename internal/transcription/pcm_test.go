@@ -190,3 +190,22 @@ func TestAppendInt16ClipsAndHandlesNonFiniteValues(t *testing.T) {
 		}
 	}
 }
+
+func TestPCMConverterRetainsOnlyBoundedFilterHistory(t *testing.T) {
+	converter, err := NewPCMConverter(48000, 1, 16000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chunk := float32PCM(make([]float32, 480))
+	for i := 0; i < 100; i++ {
+		if _, err := converter.Convert(chunk); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(converter.samples) > 2*resamplerHalfWidth+4 {
+		t.Fatalf("retained %d samples, want bounded filter history", len(converter.samples))
+	}
+	if cap(converter.samples) > 2*resamplerHalfWidth+4 {
+		t.Fatalf("sample buffer capacity = %d, want bounded backing storage", cap(converter.samples))
+	}
+}
