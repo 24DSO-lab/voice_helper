@@ -172,7 +172,7 @@ export const useAppStore = defineStore("app", () => {
 
   function addTranscriptEvent(event: TranscriptEvent): void {
     if (!event.text.trim()) return;
-    if (!event.isFinal && transcript.value.length > 0) {
+    if (transcript.value.length > 0) {
       const last = transcript.value[transcript.value.length - 1];
       if (!last.isFinal && last.source === event.source) {
         transcript.value[transcript.value.length - 1] = event;
