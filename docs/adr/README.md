@@ -49,7 +49,7 @@ Status describes the current state of the decision and its implementation. Use t
 | [0007](0007-deepgram-nova3-multilingual.md) | Select Deepgram Nova-3 Multilingual for the first streaming STT adapter | Accepted (stream topology narrowed by ADR-0008) |
 | [0008](0008-system-audio-only-stt.md) | Transcribe system audio only in the MVP; keep microphone audio local | In Progress |
 | [0009](0009-potential-question-detection.md) | Detect potential questions from finalized system-audio utterances | In Progress |
-| [0010](0010-openai-compatible-llm-api.md) | Use an OpenAI-compatible Chat Completions API for interchangeable LLM providers | Accepted |
+| [0010](0010-openai-compatible-llm-api.md) | Use an OpenAI-compatible Chat Completions API for interchangeable LLM providers | In Progress |
 
 ## ADR template
 
