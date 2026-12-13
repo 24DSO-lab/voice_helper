@@ -54,11 +54,11 @@ The initial SQLite database is local to the current Windows user profile. This M
 
 ## Implementation
 
-- [ ] Add the local profile storage module and SQLite schema.
-- [ ] Add profile read, update, and clear operations through Wails bindings.
-- [ ] Add resume/vacancy text editor and plain-text import.
-- [ ] Add bounded profile context to LLM prompts.
-- [ ] Update user-visible transmission disclosures and documentation.
+- [x] Add the local profile storage module and SQLite schema.
+- [x] Add profile read, update, and clear operations through Wails bindings.
+- [x] Add resume/vacancy text editor and plain-text import.
+- [x] Add bounded profile context to LLM prompts.
+- [x] Update user-visible transmission disclosures and documentation.
 
 ## Acceptance criteria
 
@@ -70,4 +70,4 @@ The initial SQLite database is local to the current Windows user profile. This M
 
 ## Verification
 
-Not yet implemented or verified.
+Implementation and unit tests have been added. Windows CI verification is pending. The database is stored under `%LOCALAPPDATA%\\Voice Helper\\profile.db`; profile text is not encrypted by the application. The UI discloses local storage and the exact categories of data transmitted when LLM hints are enabled.
