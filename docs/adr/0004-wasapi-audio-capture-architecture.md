@@ -49,7 +49,8 @@ The exact Go library or direct Windows API binding, supported sample formats, re
 - Different devices may expose different sample rates, channel layouts, and sample formats; conversion may be required before STT.
 - WASAPI behavior and device changes require testing on real Windows 10/11 environments.
 
-### Follow-up
+## Follow-up
+
 - Build a minimal Windows-only capture spike before implementing STT or complex LLM orchestration.
 - Record device format metadata and measure levels independently for both sources.
 - Test startup/shutdown/restart, missing devices, access failures, device changes, cancellation, and sustained capture.
@@ -59,14 +60,18 @@ The exact Go library or direct Windows API binding, supported sample formats, re
 ## Implementation
 
 - [ ] Select and document a maintained Go/WASAPI integration after a focused technical evaluation.
-- [ ] Implement separate system-loopback and microphone capture pipelines.
-- [ ] Implement per-stream start/stop, cancellation, error reporting, and cleanup.
+- [ ] Implement separate system-loopback and microphone capture pipelines in the production Audio Engine.
+- [ ] Implement per-stream start/stop, cancellation, error reporting, and cleanup in the production Audio Engine.
 - [ ] Expose separate capture status and signal-level diagnostics to the frontend.
-- [ ] Validate concurrent capture in a 10–15 minute baseline test, followed by a longer soak test before declaring the audio engine stable.
+- [x] Build a Windows-only concurrent capture spike and report independent format metadata and signal levels.
+- [x] Verify simultaneous capture, manual stop/restart, and a 15-minute baseline on physical Windows hardware (evidence below).
+- [x] Add independent retry/reopen behavior to the spike for device-invalidated and temporarily missing endpoints.
+- [ ] Verify automatic device recovery on physical Windows hardware after the retry implementation.
+- [ ] Validate concurrent capture in a longer soak test before declaring the production audio engine stable.
 
 ## Acceptance criteria
 
-- [ ] Both sources can be captured simultaneously on supported Windows 10/11 systems.
+- [ ] Both sources can be captured simultaneously on supported Windows 10/11 systems through the production Audio Engine.
 - [ ] Each stream preserves its source identity and reports its format.
 - [ ] Starting, stopping, and restarting capture does not leak resources or leave orphaned goroutines.
 - [ ] A failure or missing device on one source is reported clearly and does not silently masquerade as valid audio from the other source.
@@ -74,7 +79,18 @@ The exact Go library or direct Windows API binding, supported sample formats, re
 - [ ] Separate signal levels can be observed for system audio and microphone.
 - [ ] No raw audio is persisted unless the user explicitly enables recording.
 - [ ] Sustained concurrent capture passes the agreed soak test without unexplained termination, resource growth, or persistent stream stalls.
+- [ ] A disconnected endpoint can be reopened without interrupting the independent stream, and capture resumes after the endpoint returns.
 
 ## Verification
 
-This is an accepted architectural direction, not a claim that audio capture has been implemented. The repository currently has no application code, and no Windows capture tests have been run. The selected library, detailed format handling, and soak-test evidence remain open implementation work.
+Physical Windows test evidence reported on 2026-12-13:
+
+- Both WASAPI streams opened concurrently at 48 kHz float32 (system: stereo; microphone: mono).
+- Independent RMS/peak meters responded to their respective sources and both frame counters advanced.
+- A 15-minute run completed with `capture test completed without stream errors`.
+- Several manual stop/restart runs completed successfully.
+- During a USB headset disconnect, Windows device notifications reported the endpoint removal and subsequent reappearance. The system stream continued, while the microphone returned `AUDCLNT_E_DEVICE_INVALIDATED` and did not recover automatically in the original spike.
+
+A follow-up change adds independent retry/reopen handling with bounded exponential backoff (500 ms to 5 s) for `wasapi.ErrDeviceInvalidated` and `wasapi.ErrNotFound`. Unit/CI verification and a repeat physical unplug/reconnect test for this new behavior are still pending.
+
+These results validate the spike only. They do not select the pre-v1 WASAPI library for production and do not mean the production Audio Engine or this ADR's full acceptance criteria are complete.
