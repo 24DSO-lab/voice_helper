@@ -48,9 +48,6 @@ jobs:
       - name: Resolve Go dependencies
         run: go mod tidy
 
-      - name: Run Go tests
-        run: go test ./...
-
       - name: Install Wails CLI
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
 
@@ -72,6 +69,9 @@ jobs:
       - name: Build frontend
         working-directory: frontend
         run: npm run build
+
+      - name: Run Go tests
+        run: go test ./...
 
       - name: Build Windows desktop application
         run: wails3 build
