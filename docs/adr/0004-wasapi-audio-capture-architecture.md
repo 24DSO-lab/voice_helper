@@ -66,7 +66,7 @@ The exact Go library or direct Windows API binding, supported sample formats, re
 - [x] Build a Windows-only concurrent capture spike and report independent format metadata and signal levels.
 - [x] Verify simultaneous capture, manual stop/restart, and a 15-minute baseline on physical Windows hardware (evidence below).
 - [x] Add independent retry/reopen behavior to the spike for device-invalidated and temporarily missing endpoints.
-- [ ] Verify automatic device recovery on physical Windows hardware after the retry implementation.
+- [x] Verify automatic device recovery on physical Windows hardware after the retry implementation (USB headset unplug/replug; microphone resumed and system audio remained active).
 - [ ] Validate concurrent capture in a longer soak test before declaring the production audio engine stable.
 
 ## Acceptance criteria
@@ -91,6 +91,6 @@ Physical Windows test evidence reported on 2026-12-13:
 - Several manual stop/restart runs completed successfully.
 - During a USB headset disconnect, Windows device notifications reported the endpoint removal and subsequent reappearance. The system stream continued, while the microphone returned `AUDCLNT_E_DEVICE_INVALIDATED` and did not recover automatically in the original spike.
 
-A follow-up change adds independent retry/reopen handling with bounded exponential backoff (500 ms to 5 s) for `wasapi.ErrDeviceInvalidated` and `wasapi.ErrNotFound`. Unit/CI verification and a repeat physical unplug/reconnect test for this new behavior are still pending.
+A follow-up change adds independent retry/reopen handling with bounded exponential backoff (500 ms to 5 s) for `wasapi.ErrDeviceInvalidated` and `wasapi.ErrNotFound`. The Windows CI workflow completed successfully for the recovery branch. A repeat physical USB headset unplug/reconnect test on that branch confirmed that the microphone entered `RECONNECTING`, retried while the endpoint was absent, reopened after Windows reported it active, and resumed increasing its frame counter. The independent system stream remained active throughout.
 
 These results validate the spike only. They do not select the pre-v1 WASAPI library for production and do not mean the production Audio Engine or this ADR's full acceptance criteria are complete.
