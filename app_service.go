@@ -413,11 +413,13 @@ func (s *AppService) StartTranscription() error {
 				Source:"system", Text:result.Text, IsFinal:result.IsFinal,
 				SpeechFinal:result.SpeechFinal, Start:result.Start, Duration:result.Duration,
 			})
-			if question, ok := detector.Add(result.Text, result.IsFinal, result.SpeechFinal); ok {
-				event := QuestionEvent{Source: "system", Text: question.Text, Reason: question.Reason}
+		}
+		if question, ok := detector.Add(result.Text, result.IsFinal, result.SpeechFinal); ok {
+			event := QuestionEvent{Source: "system", Text: question.Text, Reason: question.Reason}
+			if app != nil {
 				app.Event.Emit("question:detected", event)
-				s.handleDetectedQuestion(event)
 			}
+			s.handleDetectedQuestion(event)
 		}
 	}, func(state, message string) {
 		s.mu.Lock()
