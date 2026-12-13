@@ -7,7 +7,7 @@
 
 ## Context
 
-The MVP needs real-time Russian/English interview transcription from two independent Go-owned audio sources. The first provider should support streaming, provisional and finalized transcript segments, multilingual speech, and a straightforward Go WebSocket integration.
+The MVP needs real-time Russian interview transcription from the selected Go-owned system-audio stream. The first provider should support streaming, provisional and finalized transcript segments, multilingual speech, and a straightforward Go WebSocket integration.
 
 ## Decision
 
@@ -16,7 +16,7 @@ Select **Deepgram Nova-3 Multilingual** as the first provider adapter.
 Use the streaming /v1/listen WebSocket endpoint with:
 
 - model=nova-3
-- language=multi
+- language=ru
 - encoding=linear16
 - sample_rate=16000
 - channels=1
@@ -26,7 +26,7 @@ Use the streaming /v1/listen WebSocket endpoint with:
 
 The two Audio Engine sources remain separate and use independent provider sessions. Each source is converted in Go to mono, signed 16-bit little-endian PCM at 16 kHz. System stereo is downmixed in Go; microphone mono is resampled as needed. Do not combine the two streams into a single multi-channel provider request in the first implementation.
 
-Use language=multi with no language hint initially so the model can auto-detect supported languages and handle code-switching. Add configurable language hints only after evaluating real Russian/English samples.
+Use the Nova-3 monolingual Russian model with language=ru. The product MVP is Russian-only; do not auto-detect or transcribe other languages. Revisit this decision only when the product explicitly adds another language.
 
 Deepgram streaming results distinguish is_final (a finalized segment) from speech_final (the end of an utterance). Append finalized segments to a per-source utterance buffer; publish a committed utterance when the provider marks the speech endpoint. Partial results replace the current provisional text and must not be sent to question detection.
 
@@ -41,14 +41,14 @@ Deepgram streaming results distinguish is_final (a finalized segment) from speec
 ## Consequences
 
 ### Positive
-- One model supports multilingual transcription and code-switching across the supported language set.
+- The monolingual Russian model is tuned for the product's current language scope.
 - Streaming interim and final results fit the provisional/final transcript model in ADR-0006.
 - Independent source sessions preserve system/microphone provenance.
 
 ### Negative / trade-offs
 - The feature requires internet access and incurs usage charges for both simultaneous streams.
 - Audio leaves the device; the application must clearly disclose active transmission. Participant authorization is managed outside the application.
-- Provider endpointing and language detection must be validated on actual interview audio.
+- Provider endpointing and Russian transcription quality must be validated on actual interview audio.
 - The desktop development environment needs a securely supplied API key. Environment variables are for local development only, not a production secret-distribution solution.
 
 ## Implementation plan
@@ -59,7 +59,7 @@ Deepgram streaming results distinguish is_final (a finalized segment) from speec
 - [ ] Expose text/status events through Wails; never expose PCM or credentials to Vue.
 - [ ] Add cloud-STT disclosure and active-transmission status in the UI (without a runtime consent prompt).
 - [ ] Add configuration validation, bounded reconnect/backoff, and provider error reporting.
-- [ ] Test with Russian and English speech, code-switching, silence, simultaneous sources, disconnects, and long sessions.
+- [ ] Test with Russian speech, English-only negative samples, silence, disconnects, and long sessions.
 - [ ] Document local development key setup and production credential limitations.
 
 ## Acceptance criteria
