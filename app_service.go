@@ -208,6 +208,7 @@ func (s *AppService) candidateProfileForHints() profile.Profile {
 
 func (s *AppService) loadLLMConfiguration() {
 	config, configured, err := llm.LoadOpenAICompatibleConfig(os.Getenv)
+	config.APIKey = providersettings.LLMAPIKey()
 	if err != nil {
 		s.mu.Lock()
 		s.llmProvider = nil
@@ -518,7 +519,7 @@ func (s *AppService) StartTranscription() error {
 	detector := questiondetector.New()
 	endpointing, _ := strconv.Atoi(os.Getenv("DEEPGRAM_ENDPOINTING"))
 	session := transcription.NewSystemSession(systemFrames, transcription.DeepgramConfig{
-		APIKey: os.Getenv("DEEPGRAM_API_KEY"),
+		APIKey: providersettings.DeepgramAPIKey(),
 		Endpointing: endpointing,
 	}, func(result transcription.TranscriptResult) {
 		s.mu.RLock()
