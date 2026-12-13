@@ -94,8 +94,8 @@ func Save(settings Settings) error {
 
 func CredentialStatusSnapshot() CredentialStatus {
 	return CredentialStatus{
-		DeepgramConfigured: hasCredential(deepgramKeyID) || strings.TrimSpace(os.Getenv("DEEPGRAM_API_KEY")) != "",
-		LLMConfigured: hasCredential(llmKeyID) || strings.TrimSpace(os.Getenv("LLM_API_KEY")) != "",
+		DeepgramConfigured: hasCredential(deepgramKeyID),
+		LLMConfigured: hasCredential(llmKeyID),
 	}
 }
 
