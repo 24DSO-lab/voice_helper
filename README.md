@@ -19,12 +19,14 @@ Audio capture, transcription, question detection, LLM suggestions, and persisten
 
 - Windows 10/11.
 - Go 1.27.5.
-- Node.js 20.19+ or 22.12+, and npm.
+- Node.js 26.13.1 (npm 11.20.0 is bundled with this release).
 - WebView2 Runtime (normally present on Windows 10/11).
 
 ## Development setup
 
 Install Go 1.27.5 from the official downloads page: https://go.dev/dl/
+
+Install Node.js 26.13.1 from the official downloads page: https://nodejs.org/en/download/
 
 Install the Wails v3 CLI:
 
@@ -36,7 +38,17 @@ Check the local environment:
 
 ```powershell
 go version
+node --version
+npm --version
 wails3 doctor
+```
+
+Install frontend dependencies from the repository root:
+
+```powershell
+cd frontend
+npm ci
+cd ..
 ```
 
 Start the application in development mode from the repository root:
@@ -45,7 +57,7 @@ Start the application in development mode from the repository root:
 wails3 dev
 ```
 
-The development configuration installs frontend dependencies, starts the Vite server, generates Go-to-TypeScript bindings, builds the frontend and launches the desktop application.
+The development configuration starts the Vite server, generates Go-to-TypeScript bindings, builds the frontend and launches the desktop application.
 
 Create a production build:
 
@@ -63,7 +75,7 @@ wails3 build
 
 ## Verification
 
-The scaffold includes a Go unit test for the backend health-check service. Run it with:
+Run Go unit tests:
 
 ```powershell
 go test ./...
@@ -73,7 +85,9 @@ Frontend type-checking and build:
 
 ```powershell
 cd frontend
-npm install
+npm ci
 npm run typecheck
 npm run build
 ```
+
+The Windows CI workflow runs these checks and builds the Wails desktop application on a Windows runner. On its first run, it also publishes the generated `go.sum` and `frontend/package-lock.json` as a short-lived artifact so they can be reviewed and committed.
