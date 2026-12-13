@@ -1,6 +1,6 @@
 # ADR-0002: Application technology stack
 
-- **Status:** Accepted
+- **Status:** In Progress
 - **Date:** 2026-12-13
 - **Deciders:** Project maintainers
 - **Related:** [ADR-0001](0001-adopt-adr-process.md)
@@ -65,7 +65,7 @@ This ADR records the agreed technology direction, not exact dependency versions.
 
 ## Implementation
 
-- [ ] Create the Wails v3 + Go + Vue 3 + TypeScript application scaffold.
+- [x] Create the Wails v3 + Go + Vue 3 + TypeScript application scaffold.
 - [ ] Implement and validate concurrent system-audio and microphone capture.
 - [ ] Add provider interfaces and streaming STT integration.
 - [ ] Add LLM integration and local profile/context persistence.
@@ -80,4 +80,4 @@ This ADR records the agreed technology direction, not exact dependency versions.
 
 ## Verification
 
-The stack is an accepted project direction. Implementation acceptance criteria remain unchecked until the corresponding application code exists and has been tested. No application build or runtime test is claimed by this ADR.
+The initial scaffold has been added on branch `feat/wails-vue-scaffold`: Wails v3 application entry point, a Go health-check service and unit test, Vue 3 + TypeScript + Pinia + Tailwind CSS frontend, typed binding generation, and Windows development/build tasks. The Go test and Windows build/launch have not yet been executed in a Windows environment. Acceptance criteria remain unchecked until those checks are performed.
