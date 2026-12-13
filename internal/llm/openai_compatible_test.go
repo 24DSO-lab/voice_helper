@@ -150,14 +150,22 @@ func TestCompleteRejectsMalformedAndEmptyResponses(t *testing.T) {
 
 func TestCompleteHonorsContextCancellation(t *testing.T) {
 	started := make(chan struct{})
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	releaseHandler := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		close(started)
-		<-r.Context().Done()
+		select {
+		case <-r.Context().Done():
+		case <-releaseHandler:
+		}
 	}))
 	defer server.Close()
+	// Let the handler exit even if the server has not yet observed the
+	// client's cancellation when the assertion completes.
+	defer close(releaseHandler)
 
 	provider := testProvider(t, server, nil)
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	result := make(chan error, 1)
 	go func() {
 		_, err := provider.Complete(ctx, []Message{{Role: "user", Content: "hello"}})
