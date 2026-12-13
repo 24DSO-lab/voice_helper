@@ -39,14 +39,14 @@ jobs:
       - name: Cache npm packages
         uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}\\npm-cache
+          path: ${{ runner.temp }}/npm-cache
           key: ${{ runner.os }}-npm-${{ hashFiles('frontend/package.json') }}
           restore-keys: |
             ${{ runner.os }}-npm-
 
       - name: Configure npm cache directory
         working-directory: frontend
-        run: npm config set cache "${{ runner.temp }}\\npm-cache" --global
+        run: npm config set cache "${{ runner.temp }}/npm-cache" --global
 
       - name: Resolve Go dependencies
         run: go mod tidy
