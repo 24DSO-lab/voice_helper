@@ -112,8 +112,9 @@ func (s *AppService) ServiceStartup(ctx context.Context, _ application.ServiceOp
 
 
 func (s *AppService) initializeProfileStorage() {
-	configDir, err := os.UserConfigDir()
-	if err != nil {
+	// Keep candidate data under LocalAppData rather than the roaming profile.
+	configDir := os.Getenv("LOCALAPPDATA")
+	if configDir == "" {
 		return
 	}
 	databasePath := filepath.Join(configDir, "Voice Helper", "profile.db")
