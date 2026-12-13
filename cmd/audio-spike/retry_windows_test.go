@@ -3,8 +3,11 @@
 package main
 
 import (
+	"errors"
 	"testing"
 	"time"
+
+	"github.com/gen2brain/wasapi"
 )
 
 func TestNextRetryDelay(t *testing.T) {
@@ -25,5 +28,17 @@ func TestNextRetryDelay(t *testing.T) {
 				t.Fatalf("nextRetryDelay(%s) = %s, want %s", tt.current, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestIsRecoverableDeviceError(t *testing.T) {
+	if !isRecoverableDeviceError(wasapi.ErrDeviceInvalidated) {
+		t.Fatal("device invalidation must trigger recovery")
+	}
+	if !isRecoverableDeviceError(wasapi.ErrNotFound) {
+		t.Fatal("a temporarily missing endpoint must trigger recovery")
+	}
+	if isRecoverableDeviceError(errors.New("access denied")) {
+		t.Fatal("non-device errors must not be retried as device recovery")
 	}
 }
