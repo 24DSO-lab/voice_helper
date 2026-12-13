@@ -118,7 +118,7 @@ onUnmounted(() => {
             type="button"
             class="rounded-lg bg-blue-500 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-400 disabled:cursor-not-allowed disabled:opacity-40"
             :disabled="!participantConsentConfirmed || audioStatus.running || isStartingAudio || isStoppingAudio"
-            @click="appStore.startAudioCapture()"
+            @click="appStore.startAudioCapture(participantConsentConfirmed)"
           >
             {{ isStartingAudio ? "Запуск..." : "Начать захват" }}
           </button>
