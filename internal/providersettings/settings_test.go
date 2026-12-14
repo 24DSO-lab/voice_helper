@@ -17,6 +17,7 @@ func TestSaveAndLoad(t *testing.T) {
 	want.LLMTimeout = "45s"
 	want.LLMMaxTokens = 512
 	want.LLMTemperature = 0.4
+	want.ContentProtectionEnabled = true
 
 	if err := Save(want); err != nil {
 		t.Fatalf("Save() error = %v", err)
@@ -33,6 +34,13 @@ func TestSaveAndLoad(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "Voice Helper", "settings.json")); err != nil {
 		t.Fatalf("settings file was not created: %v", err)
+	}
+}
+
+func TestContentProtectionDefaultsToDisabled(t *testing.T) {
+	settings := Defaults()
+	if settings.ContentProtectionEnabled {
+		t.Fatal("content protection must be disabled by default")
 	}
 }
 
