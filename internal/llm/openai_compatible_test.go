@@ -339,8 +339,8 @@ func TestNemotronDisablesThinkingForStreamingAndNonStreamingRequests(t *testing.
 					t.Errorf("stream = %#v, want %v", payload["stream"], streaming)
 				}
 				if streaming {
-					_, _ = io.WriteString(w, "data: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"ok\\"}}]}\\n\\n")
-					_, _ = io.WriteString(w, "data: [DONE]\\n\\n")
+					_, _ = io.WriteString(w, `data: {"choices":[{"delta":{"content":"ok"}}]}`+"\n\n")
+					_, _ = io.WriteString(w, "data: [DONE]\n\n")
 					return
 				}
 				_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}]}`)
