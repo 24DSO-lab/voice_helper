@@ -421,6 +421,10 @@ export const useAppStore = defineStore("app", () => {
     if (detectedQuestions.value.length > 50) detectedQuestions.value.pop();
   }
 
+  function clearDetectedQuestions(): void {
+    detectedQuestions.value = [];
+  }
+
   async function startTranscription(): Promise<void> {
     isStartingTranscription.value = true;
     transcriptionError.value = "";
@@ -637,7 +641,7 @@ export const useAppStore = defineStore("app", () => {
     setLLMGenerationEnabled,
     updateTranscriptionStatus,
     addTranscriptEvent,
-    addDetectedQuestion,
+    addDetectedQuestion,\n    clearDetectedQuestions,
     startTranscription,
     stopTranscription,
   };
