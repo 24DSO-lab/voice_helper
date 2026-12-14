@@ -729,6 +729,15 @@ func (s *AppService) finishFluxTurnAnalysis(index int, snapshot string, result l
 		needsNext = state.needsNextQuestion || snapshotChanged
 		processedCount = len(state.processedQuestions)
 	}
+	if !needsNext {
+		for _, queuedIndex := range s.fluxTurnOrder {
+			queued := s.fluxTurns[queuedIndex]
+			if queued != nil && queued.text != "" && (queued.text != queued.lastAttemptText || queued.needsNextQuestion) {
+				needsNext = true
+				break
+			}
+		}
+	}
 	if needsNext { s.scheduleFluxAnalysisLocked(fluxQuestionFollowUpDelay) }
 	s.mu.Unlock()
 
