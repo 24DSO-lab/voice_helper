@@ -310,3 +310,46 @@ func TestPublishAudioStatusLogsOnlyStateTransitions(t *testing.T) {
 		t.Fatal("audio stream error was not recorded")
 	}
 }
+
+type blockingClassifierProvider struct {
+	calls chan []llm.Message
+	contexts chan context.Context
+}
+
+func (p *blockingClassifierProvider) Complete(ctx context.Context, messages []llm.Message) (string, error) {
+	p.calls <- messages
+	p.contexts <- ctx
+	<-ctx.Done()
+	return "", ctx.Err()
+}
+
+func TestSemanticClassificationRunsOnlyWhenLLMEnabledAndCancelsOnDisable(t *testing.T) {
+	provider := &blockingClassifierProvider{calls: make(chan []llm.Message, 1), contexts: make(chan context.Context, 1)}
+	service := newLLMTestService(provider)
+	service.classifyCompletedUtterance("Твоя задача рассказать, как запрос попадёт в приложение.", nil)
+	select {
+	case <-provider.calls:
+		t.Fatal("classifier called while LLM is disabled")
+	case <-time.After(30 * time.Millisecond):
+	}
+	if err := service.EnableLLMGeneration(); err != nil {
+		t.Fatalf("EnableLLMGeneration() error = %v", err)
+	}
+	service.classifyCompletedUtterance("Твоя задача рассказать, как запрос попадёт в приложение.", nil)
+	var request []llm.Message
+	select {
+	case request = <-provider.calls:
+	case <-time.After(time.Second):
+		t.Fatal("semantic classifier was not called after explicit enable")
+	}
+	if len(request) != 2 || !strings.Contains(request[1].Content, "Твоя задача рассказать") {
+		t.Fatalf("unexpected classifier prompt: %+v", request)
+	}
+	ctx := <-provider.contexts
+	_ = service.DisableLLMGeneration()
+	select {
+	case <-ctx.Done():
+	case <-time.After(time.Second):
+		t.Fatal("disabling LLM did not cancel semantic classification")
+	}
+}

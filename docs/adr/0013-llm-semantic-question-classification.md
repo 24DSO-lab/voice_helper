@@ -1,6 +1,6 @@
 # ADR-0013: Use LLM semantic classification for interview-question detection
 
-- **Status:** Accepted
+- **Status:** In Progress
 - **Date:** 2026-12-14
 - **Deciders:** Project maintainers
 - **Related:** [ADR-0006](0006-go-streaming-transcription-pipeline.md), [ADR-0008](0008-system-audio-only-stt.md), [ADR-0009](0009-potential-question-detection.md), [ADR-0010](0010-openai-compatible-llm-api.md), [ADR-0012](0012-provider-settings-and-credentials.md)
@@ -71,13 +71,13 @@ LLM classification is covered by the same explicit user enablement as LLM hints.
 
 ## Implementation
 
-- [ ] Add a semantic classifier interface and structured result model.
-- [ ] Implement the classifier using the existing OpenAI-compatible provider.
-- [ ] Replace lexical question decisions with LLM classification of finalized utterances.
-- [ ] Pass bounded recent dialogue context and preserve the original utterance.
-- [ ] Keep classification and hint generation as separate stages; trigger hints only for candidate-response questions.
+- [x] Add a semantic classifier interface and structured result model.
+- [x] Implement the classifier using the existing OpenAI-compatible provider.
+- [x] Replace lexical question decisions with LLM classification of finalized utterances.
+- [x] Pass bounded recent dialogue context and preserve the original utterance.
+- [x] Keep classification and hint generation as separate stages; trigger hints only for candidate-response questions.
 - [ ] Update user-facing disclosure and unavailable/error states.
-- [ ] Add classifier and orchestration tests.
+- [x] Add classifier unit tests; orchestration and end-to-end dialogue evaluation remain.
 
 ## Acceptance criteria
 
@@ -92,4 +92,4 @@ LLM classification is covered by the same explicit user enablement as LLM hints.
 
 ## Verification
 
-Not yet implemented or verified. Add CI results and representative real-dialogue evaluation after implementation.
+Implementation is in progress. CI and representative real-dialogue evaluation are still required; do not treat the classifier as verified until those checks pass.
