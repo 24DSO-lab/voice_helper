@@ -115,3 +115,12 @@ func TestStreamInterviewResponsePropagatesStreamFailure(t *testing.T) {
 	_,err:=StreamInterviewResponse(context.Background(),failingStreamProvider{},[]Message{{Role:"user",Content:"turn"}},"turn",nil,nil)
 	if err==nil || err.Error()!="stream failed" { t.Fatalf("error = %v",err) }
 }
+
+func TestStreamInterviewResponseRejectsQuestionFromPriorContext(t *testing.T) {
+	provider:=&scriptedStreamProvider{response:"CLASSIFICATION: candidate_question\nQUESTION: Что такое Pod?\nANSWER: Pod — минимальная единица развертывания."}
+	var question,answer string
+	_,err:=StreamInterviewResponse(context.Background(),provider,[]Message{{Role:"user",Content:"turn"}},"Следующий вопрос вытекает из предыдущего.",
+		func(value string){question=value},func(delta string){answer+=delta})
+	if err==nil || !strings.Contains(err.Error(),"not present in the current turn") { t.Fatalf("error = %v, want current-turn validation",err) }
+	if question!="" || answer!="" { t.Fatalf("prior-context question leaked: question=%q answer=%q",question,answer) }
+}
