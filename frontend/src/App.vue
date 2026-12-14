@@ -32,7 +32,6 @@ const {
   isLoadingProfile,
   isSavingProfile,
   profileError,
-  isTogglingLLM,
   llmError,
   providerSettings,
   deepgramAPIKeyInput,
@@ -284,7 +283,7 @@ onUnmounted(() => {
       <p class="mt-3 text-xs leading-5 text-slate-500">
         При включённой LLM выбранному провайдеру передаются текст обнаруженного вопроса и ограниченный по размеру текст сохранённого резюме и вакансии (если они заполнены). Аудио, микрофон и полный транскрипт не отправляются. Между запросами выдерживается минимум 3 секунды; предыдущая генерация отменяется при обработке нового вопроса.
       </p>
-    </section
+    </section>
     <section class="mt-4 rounded-2xl border border-white/10 bg-slate-900/60 p-5" aria-label="Профиль кандидата">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
