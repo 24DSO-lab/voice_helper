@@ -19,3 +19,10 @@ type Provider interface {
 type MaxTokenCompleter interface {
 	CompleteWithMaxTokens(ctx context.Context, messages []Message, maxTokens int) (string, error)
 }
+
+
+// StreamCompleter is an optional provider capability for incremental completions.
+// Implementations must stop reading promptly when ctx is cancelled.
+type StreamCompleter interface {
+	StreamComplete(ctx context.Context, messages []Message, onDelta func(string)) error
+}

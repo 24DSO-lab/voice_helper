@@ -7,7 +7,7 @@ import (
 
 // Detector tracks stable transcript segments and assembles complete utterances.
 // It does not decide whether speech is a question; that decision belongs to the
-// semantic LLM classifier in AppService.
+// single-call semantic LLM pipeline in AppService.
 type Detector struct {
 	pending             []string
 	lastUtteranceKey    string

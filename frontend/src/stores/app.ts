@@ -60,8 +60,11 @@ export interface CandidateProfile {
 }
 
 export interface LLMHintEvent {
-  question: string;
-  text: string;
+  generation: number;
+  question?: string;
+  text?: string;
+  reset?: boolean;
+  done?: boolean;
 }
 
 export interface DiagnosticLogStatus {
@@ -179,6 +182,7 @@ export const useAppStore = defineStore("app", () => {
   const transcript = ref<TranscriptEvent[]>([]);
   const detectedQuestions = ref<QuestionEvent[]>([]);
   const llmHints = ref<LLMHintEvent[]>([]);
+  const activeHintGeneration = ref(0);
   const candidateProfile = ref<CandidateProfile>({ resumeText: "", vacancyText: "" });
   const isLoadingProfile = ref(false);
   const isSavingProfile = ref(false);
@@ -187,7 +191,7 @@ export const useAppStore = defineStore("app", () => {
   const llmError = ref("");
   const providerSettings = ref<ProviderSettings>({
     deepgramEndpointing: 5000, deepgramAPIKeyConfigured: false,
-    llmBaseUrl: "", llmModel: "", llmTimeout: "30s", llmMaxTokens: 256,
+    llmBaseUrl: "", llmModel: "", llmTimeout: "30s", llmMaxTokens: 1024,
     llmTemperature: 0.2, llmAllowInsecureLocalHttp: false, llmApiKeyConfigured: false,
   });
   const deepgramAPIKeyInput = ref("");
@@ -360,9 +364,17 @@ export const useAppStore = defineStore("app", () => {
   }
 
   function addLLMHint(hint: LLMHintEvent): void {
-    if (!hint.text.trim()) return;
-    llmHints.value.unshift(hint);
-    if (llmHints.value.length > 30) llmHints.value.pop();
+    if (hint.reset) {
+      activeHintGeneration.value = hint.generation;
+      llmHints.value.unshift({ generation: hint.generation, question: "", text: "" });
+      if (llmHints.value.length > 30) llmHints.value.pop();
+      return;
+    }
+    if (hint.generation !== activeHintGeneration.value) return;
+    const current = llmHints.value[0];
+    if (!current || current.generation !== hint.generation) return;
+    if (hint.question) current.question = hint.question;
+    if (hint.text) current.text = (current.text ?? "") + hint.text;
   }
 
   async function setLLMGenerationEnabled(enabled: boolean): Promise<void> {
@@ -408,6 +420,10 @@ export const useAppStore = defineStore("app", () => {
     if (last?.text === question.text) return;
     detectedQuestions.value.unshift(question);
     if (detectedQuestions.value.length > 50) detectedQuestions.value.pop();
+  }
+
+  function clearDetectedQuestions(): void {
+    detectedQuestions.value = [];
   }
 
   async function startTranscription(): Promise<void> {
@@ -627,6 +643,7 @@ export const useAppStore = defineStore("app", () => {
     updateTranscriptionStatus,
     addTranscriptEvent,
     addDetectedQuestion,
+    clearDetectedQuestions,
     startTranscription,
     stopTranscription,
   };

@@ -34,7 +34,7 @@ type CredentialStatus struct {
 }
 
 func Defaults() Settings {
-	return Settings{DeepgramEndpointing: 5000, LLMTimeout: "30s", LLMMaxTokens: 256, LLMTemperature: 0.2}
+	return Settings{DeepgramEndpointing: 5000, LLMTimeout: "30s", LLMMaxTokens: 1024, LLMTemperature: 0.2}
 }
 
 func settingsPath() (string, error) {
