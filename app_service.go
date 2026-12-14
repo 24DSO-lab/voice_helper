@@ -502,6 +502,7 @@ func (s *AppService) handleCompletedTurn(turn string, recent []string) {
 		started := time.Now()
 		s.recordDiagnostic("llm_interview_turn_request_started", map[string]any{"generation":generation})
 		question := ""
+		firstAnswerDelta := false
 		result, requestErr := llm.StreamInterviewResponse(ctx, provider, messages, turn,
 			func(value string) {
 				question = value
@@ -516,6 +517,12 @@ func (s *AppService) handleCompletedTurn(turn string, recent []string) {
 			},
 			func(delta string) {
 				if delta == "" { return }
+				if !firstAnswerDelta {
+					firstAnswerDelta = true
+					s.recordDiagnostic("llm_interview_turn_first_token",map[string]any{
+						"generation":generation,"duration_ms":time.Since(started).Milliseconds(),
+					})
+				}
 				s.mu.RLock()
 				current := generation == s.llmGeneration && s.llmEnabled
 				currentApp := s.app
