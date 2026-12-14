@@ -41,8 +41,6 @@ type AppService struct {
 	llmEnabled bool
 	llmCancel context.CancelFunc
 	llmGeneration uint64
-	lastFluxTurnIndex int
-	hasFluxTurnIndex bool
 	fluxTurns map[int]*fluxTurnSnapshot
 	fluxTurnOrder []int
 	fluxAnalysisTimer *time.Timer
@@ -609,17 +607,6 @@ func (s *AppService) handleCompletedTurnWithExclusions(turn string, recent, excl
 	}()
 }
 
-func (s *AppService) claimFluxTurn(index int) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.hasFluxTurnIndex && index <= s.lastFluxTurnIndex {
-		return false
-	}
-	s.lastFluxTurnIndex = index
-	s.hasFluxTurnIndex = true
-	return true
-}
-
 func (s *AppService) updateFluxTurnSnapshot(result transcription.TranscriptResult, recent []string) {
 	if strings.TrimSpace(result.Text) == "" { return }
 	s.mu.Lock()
@@ -959,8 +946,6 @@ func (s *AppService) StartTranscription() error {
 	}
 
 	s.mu.Lock()
-	s.lastFluxTurnIndex = 0
-	s.hasFluxTurnIndex = false
 	if s.fluxAnalysisTimer != nil { s.fluxAnalysisTimer.Stop(); s.fluxAnalysisTimer = nil }
 	s.fluxTurns = make(map[int]*fluxTurnSnapshot)
 	s.fluxTurnOrder = nil
