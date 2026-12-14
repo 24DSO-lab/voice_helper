@@ -41,6 +41,8 @@ type AppService struct {
 	llmEnabled bool
 	llmCancel context.CancelFunc
 	llmGeneration uint64
+	lastFluxTurnIndex int
+	hasFluxTurnIndex bool
 	diagnosticLogger *diagnostics.Logger
 	diagnosticLogPath string
 	diagnosticLogError string
@@ -437,6 +439,17 @@ const interviewTurnTimeout = 30 * time.Second
 
 // handleCompletedTurn performs semantic question selection and answer
 // generation in one provider request for each confirmed Flux turn.
+func (s *AppService) claimFluxTurn(index int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.hasFluxTurnIndex && index <= s.lastFluxTurnIndex {
+		return false
+	}
+	s.lastFluxTurnIndex = index
+	s.hasFluxTurnIndex = true
+	return true
+}
+
 func (s *AppService) handleCompletedTurn(turn string, recent []string) {
 	s.mu.Lock()
 	if !s.llmEnabled || s.llmProvider == nil || s.ctx == nil {
@@ -713,6 +726,10 @@ func (s *AppService) StartTranscription() error {
 		}
 	}
 
+	s.mu.Lock()
+	s.lastFluxTurnIndex = 0
+	s.hasFluxTurnIndex = false
+	s.mu.Unlock()
 	detector := questiondetector.New()
 	eotTimeout, _ := strconv.Atoi(os.Getenv("DEEPGRAM_ENDPOINTING"))
 	if eotTimeout < 500 || eotTimeout > 60000 {
@@ -757,6 +774,10 @@ func (s *AppService) StartTranscription() error {
 			})
 		}
 		if result.Event != "EndOfTurn" {
+			return
+		}
+		if !s.claimFluxTurn(result.TurnIndex) {
+			s.recordDiagnostic("flux_turn_duplicate_ignored",map[string]any{"turn_index":result.TurnIndex})
 			return
 		}
 		segment, recent, stable := detector.AddFinalSegment(result.Text, result.IsFinal, result.Start)
