@@ -205,7 +205,7 @@ onUnmounted(() => {
             :class="index === 0 ? 'border-blue-400/30 bg-blue-400/5' : 'border-white/10 bg-slate-900/40'"
           >
             <div class="flex items-start justify-between gap-3">
-              <p class="text-xs text-slate-500">Вопрос {{ llmHints.length - index }}</p>
+              <p class="text-xs text-slate-500">{{ index === 0 ? "Новый вопрос" : "Предыдущий вопрос" }}</p>
               <span v-if="!hint.done && index === 0" class="text-[11px] text-blue-300">
                 Формируется
               </span>
