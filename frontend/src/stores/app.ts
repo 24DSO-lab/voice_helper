@@ -65,6 +65,7 @@ export interface LLMHintEvent {
   text?: string;
   reset?: boolean;
   done?: boolean;
+  discard?: boolean;
 }
 
 export interface DiagnosticLogStatus {
@@ -391,6 +392,10 @@ export const useAppStore = defineStore("app", () => {
   }
 
   function addLLMHint(hint: LLMHintEvent): void {
+    if (hint.discard) {
+      llmHints.value = llmHints.value.filter((item) => item.generation !== hint.generation);
+      return;
+    }
     let current = llmHints.value.find((item) => item.generation === hint.generation);
 
     if (hint.reset && !current) {
