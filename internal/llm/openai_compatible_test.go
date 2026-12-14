@@ -319,6 +319,48 @@ func TestCompleteReportsEmptyCompletionMetadata(t *testing.T) {
 }
 
 
+func TestNemotronDisablesThinkingForStreamingAndNonStreamingRequests(t *testing.T) {
+	for _, streaming := range []bool{false, true} {
+		name := "non-streaming"
+		if streaming { name = "streaming" }
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var payload map[string]any
+				if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+					t.Errorf("decode request: %v", err)
+					return
+				}
+				kwargs, ok := payload["chat_template_kwargs"].(map[string]any)
+				if !ok || kwargs["enable_thinking"] != false {
+					t.Errorf("chat_template_kwargs = %#v, want enable_thinking=false", payload["chat_template_kwargs"])
+				}
+				if payload["stream"] != streaming {
+					t.Errorf("stream = %#v, want %v", payload["stream"], streaming)
+				}
+				if streaming {
+					_, _ = io.WriteString(w, "data: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"ok\\"}}]}\\n\\n")
+					_, _ = io.WriteString(w, "data: [DONE]\\n\\n")
+					return
+				}
+				_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}]}`)
+			}))
+			defer server.Close()
+
+			provider := testProvider(t, server, func(cfg *OpenAICompatibleConfig) {
+				cfg.Model = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+			})
+			messages := []Message{{Role: "user", Content: "hello"}}
+			if streaming {
+				if err := provider.StreamComplete(context.Background(), messages, nil); err != nil {
+					t.Fatalf("StreamComplete() error = %v", err)
+				}
+			} else if _, err := provider.Complete(context.Background(), messages); err != nil {
+				t.Fatalf("Complete() error = %v", err)
+			}
+		})
+	}
+}
+
 func TestStreamCompleteSendsSSERequestAndEmitsDeltas(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Accept") != "text/event-stream" {
