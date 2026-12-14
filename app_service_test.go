@@ -253,3 +253,24 @@ func TestDiagnosticLogStatusBeforeSession(t *testing.T) {
 		t.Fatalf("unexpected initial diagnostic status: %+v", status)
 	}
 }
+
+
+func TestDiagnosticMessagesRedactTruncatedCandidateProfile(t *testing.T) {
+	resume := strings.Repeat("R", 6100)
+	vacancy := strings.Repeat("V", 4100)
+	candidate := profile.Profile{ResumeText: resume, VacancyText: vacancy}
+	messages := []llm.Message{
+		{Role: "user", Content: "РЕЗЮМЕ:\n" + string([]rune(resume)[:6000]) + "\n[текст сокращён до установленного лимита]\nВАКАНСИЯ:\n" + string([]rune(vacancy)[:4000]) + "\n[текст сокращён до установленного лимита]"},
+	}
+	logged := diagnosticMessages(messages, candidate)
+	content := logged[0]["content"]
+	if strings.Contains(content, strings.Repeat("R", 100)) || strings.Contains(content, strings.Repeat("V", 100)) {
+		t.Fatal("truncated candidate profile leaked into diagnostic messages")
+	}
+	if !strings.Contains(content, "РЕЗЮМЕ СКРЫТО В ЛОГЕ: 6100 символов") {
+		t.Fatalf("resume redaction marker missing: %q", content)
+	}
+	if !strings.Contains(content, "ВАКАНСИЯ СКРЫТА В ЛОГЕ: 4100 символов") {
+		t.Fatalf("vacancy redaction marker missing: %q", content)
+	}
+}
