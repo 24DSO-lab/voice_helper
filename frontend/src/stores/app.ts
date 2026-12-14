@@ -60,8 +60,11 @@ export interface CandidateProfile {
 }
 
 export interface LLMHintEvent {
-  question: string;
-  text: string;
+  generation: number;
+  question?: string;
+  text?: string;
+  reset?: boolean;
+  done?: boolean;
 }
 
 export interface DiagnosticLogStatus {
@@ -178,7 +181,7 @@ export const useAppStore = defineStore("app", () => {
   });
   const transcript = ref<TranscriptEvent[]>([]);
   const detectedQuestions = ref<QuestionEvent[]>([]);
-  const llmHints = ref<LLMHintEvent[]>([]);
+  const llmHints = ref<LLMHintEvent[]>([]);\n  const activeHintGeneration = ref(0);
   const candidateProfile = ref<CandidateProfile>({ resumeText: "", vacancyText: "" });
   const isLoadingProfile = ref(false);
   const isSavingProfile = ref(false);
@@ -360,9 +363,17 @@ export const useAppStore = defineStore("app", () => {
   }
 
   function addLLMHint(hint: LLMHintEvent): void {
-    if (!hint.text.trim()) return;
-    llmHints.value.unshift(hint);
-    if (llmHints.value.length > 30) llmHints.value.pop();
+    if (hint.reset) {
+      activeHintGeneration.value = hint.generation;
+      llmHints.value.unshift({ generation: hint.generation, question: "", text: "" });
+      if (llmHints.value.length > 30) llmHints.value.pop();
+      return;
+    }
+    if (hint.generation !== activeHintGeneration.value) return;
+    const current = llmHints.value[0];
+    if (!current || current.generation !== hint.generation) return;
+    if (hint.question) current.question = hint.question;
+    if (hint.text) current.text = (current.text ?? "") + hint.text;
   }
 
   async function setLLMGenerationEnabled(enabled: boolean): Promise<void> {
