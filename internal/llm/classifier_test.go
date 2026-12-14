@@ -48,3 +48,25 @@ func TestClassifyInterviewUtteranceReservesOutputTokens(t *testing.T) {
 		t.Fatalf("max tokens = %d, want %d", p.requestedMaxTokens, classificationMaxCompletionTokens)
 	}
 }
+
+func TestClassifyInterviewUtteranceKeepsVerbatimQuestionExtract(t *testing.T) {
+	p := &classifierTestProvider{response: `{"classification":"candidate_question","question":"Что такое под?"}`}
+	got, err := ClassifyInterviewUtterance(context.Background(), p, "Вопрос такой: Что такое под? Объясни.", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Question != "Что такое под?" {
+		t.Fatalf("question = %q, want exact extracted question", got.Question)
+	}
+}
+
+func TestClassifyInterviewUtteranceRejectsQuestionOutsideCurrentSegment(t *testing.T) {
+	p := &classifierTestProvider{response: `{"classification":"candidate_question","question":"Что такое под?"}`}
+	got, err := ClassifyInterviewUtterance(context.Background(), p, "Продолжим обсуждение.", []string{"Что такое под?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Question != "Продолжим обсуждение." {
+		t.Fatalf("question = %q, want current segment fallback", got.Question)
+	}
+}
