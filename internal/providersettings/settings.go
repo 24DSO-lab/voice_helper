@@ -34,7 +34,7 @@ type CredentialStatus struct {
 }
 
 func Defaults() Settings {
-	return Settings{DeepgramEndpointing: 400, LLMTimeout: "30s", LLMMaxTokens: 256, LLMTemperature: 0.2}
+	return Settings{DeepgramEndpointing: 5000, LLMTimeout: "30s", LLMMaxTokens: 256, LLMTemperature: 0.2}
 }
 
 func settingsPath() (string, error) {
@@ -57,12 +57,17 @@ func Load() (Settings, bool, error) {
 	if err := json.Unmarshal(data, &settings); err != nil {
 		return Settings{}, false, errors.New("provider settings file is invalid")
 	}
+	// Values below 500 ms came from the legacy Nova endpointing setting.
+	// Flux requires a 500 ms minimum, so migrate them to its 5 s default.
+	if settings.DeepgramEndpointing < 500 {
+		settings.DeepgramEndpointing = 5000
+	}
 	return settings, true, nil
 }
 
 func Save(settings Settings) error {
-	if settings.DeepgramEndpointing < 100 || settings.DeepgramEndpointing > 5000 {
-		return errors.New("Deepgram endpointing must be between 100 and 5000 ms")
+	if settings.DeepgramEndpointing < 500 || settings.DeepgramEndpointing > 60000 {
+		return errors.New("Deepgram Flux end-of-turn timeout must be between 500 and 60000 ms")
 	}
 	if (strings.TrimSpace(settings.LLMBaseURL) == "") != (strings.TrimSpace(settings.LLMModel) == "") {
 		return errors.New("LLM base URL and model must be configured together")
