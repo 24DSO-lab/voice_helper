@@ -70,3 +70,14 @@ func TestClassifyInterviewUtteranceRejectsQuestionOutsideCurrentSegment(t *testi
 		t.Fatalf("question = %q, want current segment fallback", got.Question)
 	}
 }
+
+func TestClassifyInterviewUtteranceKeepsQuestionSplitAcrossSegments(t *testing.T) {
+	p := &classifierTestProvider{response: `{"classification":"candidate_question","question":"Какие контейнеры бывают внутри одного пода?"}`}
+	got, err := ClassifyInterviewUtterance(context.Background(), p, "внутри одного пода?", []string{"Какие контейнеры бывают"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Question != "Какие контейнеры бывают внутри одного пода?" {
+		t.Fatalf("question = %q, want reconstructed verbatim question", got.Question)
+	}
+}
