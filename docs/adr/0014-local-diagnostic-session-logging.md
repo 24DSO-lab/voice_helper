@@ -26,6 +26,7 @@ Write one JSON Lines file for each active transcription session under the user's
 Record:
 - timestamp, session ID, and monotonically increasing event sequence;
 - every Deepgram transcript result, including partial/final and speech-boundary flags, transcript text, and provider-relative start/duration;
+- audio stream state transitions and errors (without logging signal samples or PCM);
 - every completed assembled utterance, segment count, duplicate status, and detector decision/reason;
 - whether a question event was emitted and why LLM hint generation was or was not invoked;
 - LLM enable/disable, request start, provider/model, sanitized messages, request size, response text, success/error, and elapsed time;
