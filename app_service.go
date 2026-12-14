@@ -198,10 +198,14 @@ func diagnosticMessages(messages []llm.Message, candidate profile.Profile) []map
 	for _, message := range messages {
 		content := message.Content
 		if resume != "" {
-			content = strings.ReplaceAll(content, resume, fmt.Sprintf("[РЕЗЮМЕ СКРЫТО В ЛОГЕ: %d символов]", len([]rune(strings.TrimSpace(candidate.ResumeText)))))
+			section := "РЕЗЮМЕ:\n" + resume + "\n"
+			redacted := fmt.Sprintf("РЕЗЮМЕ:\n[РЕЗЮМЕ СКРЫТО В ЛОГЕ: %d символов]\n", len([]rune(strings.TrimSpace(candidate.ResumeText))))
+			content = strings.Replace(content, section, redacted, 1)
 		}
 		if vacancy != "" {
-			content = strings.ReplaceAll(content, vacancy, fmt.Sprintf("[ВАКАНСИЯ СКРЫТА В ЛОГЕ: %d символов]", len([]rune(strings.TrimSpace(candidate.VacancyText)))))
+			section := "ВАКАНСИЯ (требования роли, не подтверждение опыта кандидата):\n" + vacancy + "\n"
+			redacted := fmt.Sprintf("ВАКАНСИЯ (требования роли, не подтверждение опыта кандидата):\n[ВАКАНСИЯ СКРЫТА В ЛОГЕ: %d символов]\n", len([]rune(strings.TrimSpace(candidate.VacancyText))))
+			content = strings.Replace(content, section, redacted, 1)
 		}
 		result = append(result, map[string]string{"role": message.Role, "content": content})
 	}
