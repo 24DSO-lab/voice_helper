@@ -3,15 +3,18 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/24dso-lab/voice_helper/internal/audio"
+	"github.com/24dso-lab/voice_helper/internal/diagnostics"
 	"github.com/24dso-lab/voice_helper/internal/llm"
 	"github.com/24dso-lab/voice_helper/internal/profile"
 	"github.com/24dso-lab/voice_helper/internal/providersettings"
@@ -39,6 +42,13 @@ type AppService struct {
 	llmCancel context.CancelFunc
 	llmGeneration uint64
 	llmLastRequest time.Time
+	diagnosticLogger *diagnostics.Logger
+	diagnosticLogPath string
+	diagnosticLogError string
+	diagnosticSystemAudioState string
+	diagnosticMicrophoneState string
+	diagnosticSystemAudioError string
+	diagnosticMicrophoneError string
 	profileDB *sql.DB
 	profileStore *profile.SQLiteStore
 }
@@ -103,6 +113,116 @@ type CandidateProfile struct {
 	ResumeText string `json:"resumeText"`
 	VacancyText string `json:"vacancyText"`
 	UpdatedAt string `json:"updatedAt,omitempty"`
+}
+
+type DiagnosticLogStatus struct {
+	Active bool `json:"active"`
+	Path string `json:"path,omitempty"`
+	Error string `json:"error,omitempty"`
+}
+
+// GetDiagnosticLogStatus exposes the current local diagnostic log location.
+func (s *AppService) GetDiagnosticLogStatus() DiagnosticLogStatus {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return DiagnosticLogStatus{
+		Active: s.diagnosticLogger != nil,
+		Path: s.diagnosticLogPath,
+		Error: s.diagnosticLogError,
+	}
+}
+
+func (s *AppService) startDiagnosticLog(fields map[string]any) {
+	localAppData := strings.TrimSpace(os.Getenv("LOCALAPPDATA"))
+	if localAppData == "" {
+		s.mu.Lock()
+		s.diagnosticLogError = "LOCALAPPDATA is unavailable; diagnostic log was not created"
+		s.mu.Unlock()
+		return
+	}
+	logger, err := diagnostics.New(filepath.Join(localAppData, "Voice Helper", "logs"))
+	if err != nil {
+		s.mu.Lock()
+		s.diagnosticLogError = err.Error()
+		s.mu.Unlock()
+		return
+	}
+	s.mu.Lock()
+	if s.diagnosticLogger != nil {
+		s.mu.Unlock()
+		_ = logger.Close()
+		return
+	}
+	s.diagnosticLogger = logger
+	s.diagnosticLogPath = logger.Path()
+	s.diagnosticLogError = ""
+	s.mu.Unlock()
+	s.recordDiagnostic("transcription_started", fields)
+}
+
+func (s *AppService) recordDiagnostic(event string, fields map[string]any) {
+	s.mu.RLock()
+	logger := s.diagnosticLogger
+	s.mu.RUnlock()
+	if logger == nil {
+		return
+	}
+	if err := logger.Record(event, fields); err != nil {
+		s.mu.Lock()
+		s.diagnosticLogError = err.Error()
+		s.mu.Unlock()
+	}
+}
+
+func (s *AppService) stopDiagnosticLog(reason string) {
+	s.mu.Lock()
+	logger := s.diagnosticLogger
+	s.diagnosticLogger = nil
+	s.mu.Unlock()
+	if logger != nil {
+		s.mu.Lock()
+		s.diagnosticLogPath = logger.Path()
+		s.mu.Unlock()
+	}
+	if logger == nil {
+		return
+	}
+	_ = logger.Record("transcription_stopped", map[string]any{"reason": reason})
+	if err := logger.Close(); err != nil {
+		s.mu.Lock()
+		s.diagnosticLogError = err.Error()
+		s.mu.Unlock()
+	}
+}
+
+func diagnosticMessages(messages []llm.Message, candidate profile.Profile) []map[string]string {
+	result := make([]map[string]string, 0, len(messages))
+	resume := diagnosticProfileText(candidate.ResumeText, 6000)
+	vacancy := diagnosticProfileText(candidate.VacancyText, 4000)
+	for _, message := range messages {
+		content := message.Content
+		if resume != "" {
+			section := "РЕЗЮМЕ:\n" + resume + "\n"
+			redacted := fmt.Sprintf("РЕЗЮМЕ:\n[РЕЗЮМЕ СКРЫТО В ЛОГЕ: %d символов]\n", len([]rune(strings.TrimSpace(candidate.ResumeText))))
+			content = strings.Replace(content, section, redacted, 1)
+		}
+		if vacancy != "" {
+			section := "ВАКАНСИЯ (требования роли, не подтверждение опыта кандидата):\n" + vacancy + "\n"
+			redacted := fmt.Sprintf("ВАКАНСИЯ (требования роли, не подтверждение опыта кандидата):\n[ВАКАНСИЯ СКРЫТА В ЛОГЕ: %d символов]\n", len([]rune(strings.TrimSpace(candidate.VacancyText))))
+			content = strings.Replace(content, section, redacted, 1)
+		}
+		result = append(result, map[string]string{"role": message.Role, "content": content})
+	}
+	return result
+}
+
+func diagnosticProfileText(value string, limit int) string {
+	value = strings.TrimSpace(value)
+	runes := []rune(value)
+	if len(runes) > limit {
+		return string(runes[:limit]) + "\n[текст сокращён до установленного лимита]"
+	}
+	return value
 }
 
 func (s *AppService) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
@@ -263,11 +383,15 @@ func (s *AppService) EnableLLMGeneration() error {
 	s.mu.Lock()
 	if s.llmProvider == nil {
 		s.mu.Unlock()
-		return errors.New("LLM provider is not configured")
+		err := errors.New("LLM provider is not configured")
+		s.recordDiagnostic("llm_enable_failed", map[string]any{"reason": err.Error()})
+		return err
 	}
 	if s.ctx == nil {
 		s.mu.Unlock()
-		return errors.New("application service has not started")
+		err := errors.New("application service has not started")
+		s.recordDiagnostic("llm_enable_failed", map[string]any{"reason": err.Error()})
+		return err
 	}
 	if s.llmEnabled {
 		s.mu.Unlock()
@@ -278,7 +402,9 @@ func (s *AppService) EnableLLMGeneration() error {
 	s.llmStatus.State = "enabled"
 	s.llmStatus.TransmissionEnabled = true
 	s.llmStatus.Error = ""
+	status := s.llmStatus
 	s.mu.Unlock()
+	s.recordDiagnostic("llm_enabled", map[string]any{"provider": status.Provider, "model": status.Model})
 	s.publishLLMStatus()
 	return nil
 }
@@ -300,6 +426,7 @@ func (s *AppService) DisableLLMGeneration() error {
 	if cancel != nil {
 		cancel()
 	}
+	s.recordDiagnostic("llm_disabled", map[string]any{"request_cancelled": cancel != nil})
 	s.publishLLMStatus()
 	return nil
 }
@@ -308,37 +435,79 @@ const llmRequestInterval = 3 * time.Second
 
 func (s *AppService) handleDetectedQuestion(question QuestionEvent) {
 	s.mu.Lock()
-	if !s.llmEnabled || s.llmProvider == nil || s.ctx == nil {
+	if !s.llmEnabled {
 		s.mu.Unlock()
+		s.recordDiagnostic("llm_hint_skipped", map[string]any{"reason": "llm_disabled", "question": question.Text})
+		return
+	}
+	if s.llmProvider == nil {
+		s.mu.Unlock()
+		s.recordDiagnostic("llm_hint_skipped", map[string]any{"reason": "provider_unavailable", "question": question.Text})
+		return
+	}
+	if s.ctx == nil {
+		s.mu.Unlock()
+		s.recordDiagnostic("llm_hint_skipped", map[string]any{"reason": "application_context_unavailable", "question": question.Text})
 		return
 	}
 	now := time.Now()
 	if !s.llmLastRequest.IsZero() && now.Sub(s.llmLastRequest) < llmRequestInterval {
+		remaining := llmRequestInterval - now.Sub(s.llmLastRequest)
 		s.mu.Unlock()
+		s.recordDiagnostic("llm_hint_skipped", map[string]any{"reason": "rate_limited", "retry_after_ms": remaining.Milliseconds(), "question": question.Text})
 		return
 	}
-	if s.llmCancel != nil {
-		s.llmCancel()
-	}
+	oldCancel := s.llmCancel
+	oldGeneration := s.llmGeneration
 	s.llmGeneration++
 	generation := s.llmGeneration
 	ctx, cancel := context.WithCancel(s.ctx)
 	s.llmCancel = cancel
 	s.llmLastRequest = now
 	provider := s.llmProvider
+	status := s.llmStatus
 	s.llmStatus.State = "generating"
 	s.llmStatus.Error = ""
 	s.mu.Unlock()
+	if oldCancel != nil {
+		oldCancel()
+		s.recordDiagnostic("llm_hint_cancelled", map[string]any{"generation": oldGeneration, "reason": "superseded_by_new_question"})
+	}
 	s.publishLLMStatus()
 
-	messages, err := llm.BuildHintMessages(question.Text, s.candidateProfileForHints())
+	candidate := s.candidateProfileForHints()
+	messages, err := llm.BuildHintMessages(question.Text, candidate)
 	if err != nil {
+		s.recordDiagnostic("llm_hint_request_rejected", map[string]any{"generation": generation, "reason": err.Error(), "question": question.Text})
 		s.finishLLMGeneration(generation, question.Text, "", err)
 		return
 	}
+	requestBytes, _ := json.Marshal(messages)
+	s.recordDiagnostic("llm_hint_request_prepared", map[string]any{
+		"generation": generation,
+		"provider": status.Provider,
+		"model": status.Model,
+		"question": question.Text,
+		"messages": diagnosticMessages(messages, candidate),
+		"messages_bytes": len(requestBytes),
+		"resume_context_chars": len([]rune(strings.TrimSpace(candidate.ResumeText))),
+		"vacancy_context_chars": len([]rune(strings.TrimSpace(candidate.VacancyText))),
+	})
 	go func() {
-		hint, err := provider.Complete(ctx, messages)
-		s.finishLLMGeneration(generation, question.Text, hint, err)
+		started := time.Now()
+		s.recordDiagnostic("llm_hint_request_started", map[string]any{"generation": generation})
+		hint, requestErr := provider.Complete(ctx, messages)
+		fields := map[string]any{
+			"generation": generation,
+			"duration_ms": time.Since(started).Milliseconds(),
+			"success": requestErr == nil,
+			"response": hint,
+		}
+		if requestErr != nil {
+			fields["error"] = requestErr.Error()
+		}
+		s.recordDiagnostic("llm_hint_request_finished", fields)
+		s.finishLLMGeneration(generation, question.Text, hint, requestErr)
 	}()
 }
 
@@ -346,6 +515,7 @@ func (s *AppService) finishLLMGeneration(generation uint64, question, hint strin
 	s.mu.Lock()
 	if generation != s.llmGeneration || !s.llmEnabled {
 		s.mu.Unlock()
+		s.recordDiagnostic("llm_hint_result_ignored", map[string]any{"generation": generation, "reason": "stale_or_disabled"})
 		return
 	}
 	if s.llmCancel != nil {
@@ -363,6 +533,7 @@ func (s *AppService) finishLLMGeneration(generation uint64, question, hint strin
 	s.mu.Unlock()
 	if app != nil && err == nil {
 		app.Event.Emit("llm:hint", LLMHintEvent{Question: question, Text: hint})
+		s.recordDiagnostic("llm_hint_delivered", map[string]any{"question": question, "response_chars": len([]rune(hint))})
 	}
 	if app != nil {
 		app.Event.Emit("llm:status", status)
@@ -518,10 +689,33 @@ func (s *AppService) StartTranscription() error {
 
 	detector := questiondetector.New()
 	endpointing, _ := strconv.Atoi(os.Getenv("DEEPGRAM_ENDPOINTING"))
+	snapshot := engine.Snapshot()
+	s.startDiagnosticLog(map[string]any{
+		"stt_provider": "Deepgram Nova-3",
+		"source": "system",
+		"endpointing_ms": endpointing,
+		"system_sample_rate": snapshot.System.SampleRate,
+		"system_channels": snapshot.System.Channels,
+		"system_format": snapshot.System.Format,
+		"system_buffer_ms": snapshot.System.BufferMillis,
+		"system_state": snapshot.System.State,
+		"microphone_state": snapshot.Microphone.State,
+		"microphone_sample_rate": snapshot.Microphone.SampleRate,
+		"microphone_channels": snapshot.Microphone.Channels,
+		"microphone_is_local_only": true,
+	})
 	session := transcription.NewSystemSession(systemFrames, transcription.DeepgramConfig{
 		APIKey: providersettings.DeepgramAPIKey(),
 		Endpointing: endpointing,
 	}, func(result transcription.TranscriptResult) {
+		s.recordDiagnostic("transcript_result", map[string]any{
+			"text": result.Text,
+			"is_final": result.IsFinal,
+			"speech_final": result.SpeechFinal,
+			"start_seconds": result.Start,
+			"duration_seconds": result.Duration,
+			"speaker_identity": "unknown",
+		})
 		s.mu.RLock()
 		app := s.app
 		s.mu.RUnlock()
@@ -531,14 +725,49 @@ func (s *AppService) StartTranscription() error {
 				SpeechFinal:result.SpeechFinal, Start:result.Start, Duration:result.Duration,
 			})
 		}
-		if question, ok := detector.Add(result.Text, result.IsFinal, result.SpeechFinal); ok {
-			event := QuestionEvent{Source: "system", Text: question.Text, Reason: question.Reason}
-			if app != nil {
-				app.Event.Emit("question:detected", event)
-			}
-			s.handleDetectedQuestion(event)
+		assembled, complete := detector.AddDetailed(result.Text, result.IsFinal, result.SpeechFinal)
+		if !complete || assembled.Text == "" {
+			return
 		}
+		detected := assembled.Question != nil && !assembled.Duplicate
+		reason := "no_lexical_match"
+		if assembled.Duplicate {
+			reason = "duplicate_utterance"
+		} else if assembled.Question != nil {
+			reason = assembled.Question.Reason
+		}
+		s.recordDiagnostic("utterance_completed", map[string]any{
+			"text": assembled.Text,
+			"segment_count": assembled.SegmentCount,
+			"duplicate": assembled.Duplicate,
+			"speaker_identity": "unknown",
+		})
+		s.recordDiagnostic("question_detection", map[string]any{
+			"detected": detected,
+			"reason": reason,
+			"text": assembled.Text,
+			"detector": "current_lexical_heuristics",
+		})
+		if !detected {
+			s.recordDiagnostic("llm_not_invoked", map[string]any{
+				"reason": reason,
+				"details": "LLM hint generation is downstream of question detection",
+			})
+			return
+		}
+		question := *assembled.Question
+		event := QuestionEvent{Source: "system", Text: question.Text, Reason: question.Reason}
+		s.recordDiagnostic("question_event_emitted", map[string]any{"text": event.Text, "reason": event.Reason})
+		if app != nil {
+			app.Event.Emit("question:detected", event)
+		}
+		s.handleDetectedQuestion(event)
 	}, func(state, message string) {
+		fields := map[string]any{"state": state}
+		if message != "" {
+			fields["error"] = message
+		}
+		s.recordDiagnostic("transcription_state", fields)
 		s.mu.Lock()
 		s.transcriptionState = state
 		s.transcriptionError = message
@@ -557,6 +786,7 @@ func (s *AppService) StartTranscription() error {
 	s.transcription = session
 	s.mu.Unlock()
 	if err := session.Start(ctx); err != nil {
+		s.recordDiagnostic("transcription_start_failed", map[string]any{"error": err.Error()})
 		s.mu.Lock()
 		if s.transcription == session {
 			s.transcription = nil
@@ -566,6 +796,7 @@ func (s *AppService) StartTranscription() error {
 		s.transcriptionError = err.Error()
 		s.mu.Unlock()
 		s.publishTranscriptionStatus()
+		s.stopDiagnosticLog("start_failed")
 		return err
 	}
 	s.mu.Lock()
@@ -586,12 +817,15 @@ func (s *AppService) StopTranscription() error {
 		s.transcriptionError = ""
 		s.mu.Unlock()
 		s.publishTranscriptionStatus()
+		s.stopDiagnosticLog("stopped")
 		return nil
 	}
 	s.transcriptionState = "stopping"
 	s.mu.Unlock()
+	s.recordDiagnostic("transcription_stop_requested", nil)
 	s.publishTranscriptionStatus()
 	session.Stop()
+	s.stopDiagnosticLog("stopped")
 	return nil
 }
 
@@ -606,9 +840,34 @@ func (s *AppService) publishTranscriptionStatus() {
 }
 
 func (s *AppService) publishAudioStatus(snapshot audio.Snapshot) {
-	s.mu.RLock()
+	systemState := string(snapshot.System.State)
+	microphoneState := string(snapshot.Microphone.State)
+	s.mu.Lock()
 	app := s.app
-	s.mu.RUnlock()
+	logActive := s.diagnosticLogger != nil
+	audioStateChanged := logActive && (
+		systemState != s.diagnosticSystemAudioState ||
+		microphoneState != s.diagnosticMicrophoneState ||
+		snapshot.System.LastError != s.diagnosticSystemAudioError ||
+		snapshot.Microphone.LastError != s.diagnosticMicrophoneError)
+	if logActive {
+		s.diagnosticSystemAudioState = systemState
+		s.diagnosticMicrophoneState = microphoneState
+		s.diagnosticSystemAudioError = snapshot.System.LastError
+		s.diagnosticMicrophoneError = snapshot.Microphone.LastError
+	}
+	s.mu.Unlock()
+	if audioStateChanged {
+		s.recordDiagnostic("audio_stream_state", map[string]any{
+			"system_state": systemState,
+			"system_error": snapshot.System.LastError,
+			"system_dropped_frames": snapshot.System.DroppedFrames,
+			"microphone_state": microphoneState,
+			"microphone_error": snapshot.Microphone.LastError,
+			"microphone_dropped_frames": snapshot.Microphone.DroppedFrames,
+			"microphone_audio_sent_to_stt": false,
+		})
+	}
 	if app != nil {
 		app.Event.Emit("audio:status", audioStatusFromSnapshot(snapshot))
 	}

@@ -47,6 +47,7 @@ const {
   isInterviewStopping,
   interviewError,
   interviewRunning,
+  diagnosticLogStatus,
 } = storeToRefs(appStore);
 const stateLabels: Record<string, string> = {
   stopped: "Остановлен",
@@ -138,6 +139,7 @@ onMounted(() => {
   void appStore.checkBackend();
   void appStore.refreshAudioStatus();
   void appStore.refreshTranscriptionStatus();
+  void appStore.refreshDiagnosticLogStatus();
   void appStore.refreshLLMStatus();
   void appStore.refreshProviderSettings();
   void appStore.refreshCandidateProfile();
@@ -358,7 +360,39 @@ onUnmounted(() => {
 
     </template>
     <template v-if="activeTab === 'diagnostics'">
-    <section class="mt-10 rounded-2xl border border-white/10 bg-slate-900/60 p-5" aria-label="Управление аудиозахватом">
+    <section class="mt-6 rounded-2xl border border-white/10 bg-slate-900/60 p-5" aria-label="Диагностический журнал">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-100">Диагностический журнал</h2>
+          <p class="mt-1 text-xs text-slate-500">
+            {{ diagnosticLogStatus.active ? "Запись журнала выполняется" : "Журнал не активен" }}
+          </p>
+        </div>
+        <span
+          class="rounded-full px-2.5 py-1 text-[11px]"
+          :class="diagnosticLogStatus.error ? 'bg-rose-400/10 text-rose-300' : diagnosticLogStatus.active ? 'bg-emerald-400/10 text-emerald-300' : 'bg-slate-800 text-slate-400'"
+        >
+          {{ diagnosticLogStatus.error ? "Ошибка записи" : diagnosticLogStatus.active ? "Запись" : "Ожидание" }}
+        </span>
+      </div>
+      <p class="mt-3 text-xs leading-5 text-slate-400">
+        Журнал автоматически создаётся вместе с транскрипцией. В него попадают распознанные фрагменты, собранные реплики, решения детектора, события отправки запросов и ответы LLM, ошибки и время выполнения.
+      </p>
+      <p class="mt-2 text-[11px] leading-5 text-slate-500">
+        Файл хранится локально в LocalAppData. Исходное аудио, PCM и API-ключи не записываются. Текст резюме и вакансии в журнале скрыт; сохраняются только размеры переданного контекста.
+      </p>
+      <p v-if="diagnosticLogStatus.path" class="mt-3 break-all rounded-lg bg-slate-950/70 px-3 py-2 font-mono text-[11px] text-slate-300">
+        {{ diagnosticLogStatus.path }}
+      </p>
+      <p v-else class="mt-3 text-[11px] text-slate-500">
+        Путь к файлу появится после запуска транскрипции.
+      </p>
+      <p v-if="diagnosticLogStatus.error" class="mt-2 text-xs text-rose-300" role="alert">
+        {{ diagnosticLogStatus.error }}
+      </p>
+    </section>
+
+    <section class="mt-4 rounded-2xl border border-white/10 bg-slate-900/60 p-5" aria-label="Управление аудиозахватом">
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 class="text-sm font-semibold text-slate-100">Аудиозахват</h2>

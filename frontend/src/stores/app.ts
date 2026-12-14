@@ -64,6 +64,12 @@ export interface LLMHintEvent {
   text: string;
 }
 
+export interface DiagnosticLogStatus {
+  active: boolean;
+  path?: string;
+  error?: string;
+}
+
 export interface ProviderSettings {
   deepgramEndpointing: number;
   deepgramAPIKeyConfigured: boolean;
@@ -197,7 +203,19 @@ export const useAppStore = defineStore("app", () => {
   const isInterviewStopping = ref(false);
   const interviewError = ref("");
   const interviewRunning = ref(false);
+  const diagnosticLogStatus = ref<DiagnosticLogStatus>({ active: false });
 
+
+  async function refreshDiagnosticLogStatus(): Promise<void> {
+    try {
+      diagnosticLogStatus.value = await AppService.GetDiagnosticLogStatus() as unknown as DiagnosticLogStatus;
+    } catch (error) {
+      diagnosticLogStatus.value = {
+        active: false,
+        error: error instanceof Error ? error.message : "Не удалось получить состояние журнала",
+      };
+    }
+  }
 
   async function refreshCandidateProfile(): Promise<void> {
     isLoadingProfile.value = true;
@@ -398,9 +416,11 @@ export const useAppStore = defineStore("app", () => {
     try {
       await AppService.StartTranscription();
       await refreshTranscriptionStatus();
+      await refreshDiagnosticLogStatus();
     } catch (error) {
       transcriptionError.value = error instanceof Error ? error.message : "Не удалось запустить транскрипцию";
       await refreshTranscriptionStatus();
+      await refreshDiagnosticLogStatus();
     } finally {
       isStartingTranscription.value = false;
     }
@@ -411,6 +431,7 @@ export const useAppStore = defineStore("app", () => {
     try {
       await AppService.StopTranscription();
       await refreshTranscriptionStatus();
+      await refreshDiagnosticLogStatus();
     } catch (error) {
       transcriptionError.value = error instanceof Error ? error.message : "Не удалось остановить транскрипцию";
     } finally {
@@ -461,6 +482,7 @@ export const useAppStore = defineStore("app", () => {
         await AppService.StartTranscription();
         await refreshTranscriptionStatus();
       }
+      await refreshDiagnosticLogStatus();
       if (transcriptionStatus.value.state === "failed") {
         throw new Error(transcriptionError.value || "Не удалось подключить распознавание речи");
       }
@@ -484,6 +506,7 @@ export const useAppStore = defineStore("app", () => {
       try { await AppService.StopAudioCapture(); } catch { /* preserve the start error */ }
       await refreshAudioStatus();
       await refreshTranscriptionStatus();
+      await refreshDiagnosticLogStatus();
       await refreshLLMStatus();
     } finally {
       isInterviewStarting.value = false;
@@ -499,6 +522,7 @@ export const useAppStore = defineStore("app", () => {
       await AppService.StopTranscription();
       await AppService.StopAudioCapture();
       await refreshTranscriptionStatus();
+      await refreshDiagnosticLogStatus();
       await refreshAudioStatus();
       await refreshLLMStatus();
       interviewRunning.value = false;
@@ -575,6 +599,8 @@ export const useAppStore = defineStore("app", () => {
     isInterviewStopping,
     interviewError,
     interviewRunning,
+    diagnosticLogStatus,
+    refreshDiagnosticLogStatus,
     startInterview,
     stopInterview,
     checkBackend,

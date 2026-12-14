@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/24dso-lab/voice_helper/internal/audio"
+	"github.com/24dso-lab/voice_helper/internal/diagnostics"
 	"github.com/24dso-lab/voice_helper/internal/llm"
 	"github.com/24dso-lab/voice_helper/internal/profile"
 	"github.com/24dso-lab/voice_helper/internal/storage"
@@ -217,5 +219,94 @@ func TestAppServiceCandidateProfileCRUD(t *testing.T) {
 	}
 	if got.ResumeText != "" || got.VacancyText != "" {
 		t.Fatalf("candidate profile should be empty after clear: %+v", got)
+	}
+}
+
+
+func TestDiagnosticMessagesRedactCandidateProfile(t *testing.T) {
+	candidate := profile.Profile{
+		ResumeText: "Мой секретный опыт работы",
+		VacancyText: "Внутреннее описание вакансии",
+	}
+	messages, err := llm.BuildHintMessages("Вопрос?", candidate)
+	if err != nil {
+		t.Fatalf("BuildHintMessages() error = %v", err)
+	}
+	logged := diagnosticMessages(messages, candidate)
+	if len(logged) != 2 {
+		t.Fatalf("logged messages = %d, want 2", len(logged))
+	}
+	content := logged[1]["content"]
+	if strings.Contains(content, candidate.ResumeText) || strings.Contains(content, candidate.VacancyText) {
+		t.Fatalf("candidate profile leaked into diagnostic messages: %q", content)
+	}
+	if !strings.Contains(content, "РЕЗЮМЕ СКРЫТО В ЛОГЕ") || !strings.Contains(content, "ВАКАНСИЯ СКРЫТА В ЛОГЕ") {
+		t.Fatalf("redaction markers are missing: %q", content)
+	}
+	if !strings.Contains(content, "Вопрос?") {
+		t.Fatalf("question was removed from diagnostic request: %q", content)
+	}
+}
+
+func TestDiagnosticLogStatusBeforeSession(t *testing.T) {
+	service := &AppService{}
+	status := service.GetDiagnosticLogStatus()
+	if status.Active || status.Path != "" || status.Error != "" {
+		t.Fatalf("unexpected initial diagnostic status: %+v", status)
+	}
+}
+
+
+func TestDiagnosticMessagesRedactTruncatedCandidateProfile(t *testing.T) {
+	resume := strings.Repeat("R", 6100)
+	vacancy := strings.Repeat("V", 4100)
+	candidate := profile.Profile{ResumeText: resume, VacancyText: vacancy}
+	messages, err := llm.BuildHintMessages("Вопрос?", candidate)
+	if err != nil {
+		t.Fatalf("BuildHintMessages() error = %v", err)
+	}
+	logged := diagnosticMessages(messages, candidate)
+	content := logged[1]["content"]
+	if strings.Contains(content, strings.Repeat("R", 100)) || strings.Contains(content, strings.Repeat("V", 100)) {
+		t.Fatal("truncated candidate profile leaked into diagnostic messages")
+	}
+	if !strings.Contains(content, "РЕЗЮМЕ СКРЫТО В ЛОГЕ: 6100 символов") {
+		t.Fatalf("resume redaction marker missing: %q", content)
+	}
+	if !strings.Contains(content, "ВАКАНСИЯ СКРЫТА В ЛОГЕ: 4100 символов") {
+		t.Fatalf("vacancy redaction marker missing: %q", content)
+	}
+}
+
+
+func TestPublishAudioStatusLogsOnlyStateTransitions(t *testing.T) {
+	logger, err := diagnostics.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("create diagnostic logger: %v", err)
+	}
+	service := &AppService{diagnosticLogger: logger}
+	active := audio.Snapshot{
+		Running: true,
+		System: audio.StreamStatus{State: audio.StateActive, SampleRate: 48000, Channels: 2},
+		Microphone: audio.StreamStatus{State: audio.StateActive, SampleRate: 48000, Channels: 1},
+	}
+	service.publishAudioStatus(active)
+	service.publishAudioStatus(active)
+
+	failed := active
+	failed.System.State = audio.StateFailed
+	failed.System.LastError = "device disconnected"
+	service.publishAudioStatus(failed)
+	service.stopDiagnosticLog("test")
+
+	data, err := os.ReadFile(logger.Path())
+	if err != nil {
+		t.Fatalf("read diagnostic log: %v", err)
+	}
+	if got := strings.Count(string(data), `"event":"audio_stream_state"`); got != 2 {
+		t.Fatalf("audio_stream_state events = %d, want 2", got)
+	}
+	if !strings.Contains(string(data), "device disconnected") {
+		t.Fatal("audio stream error was not recorded")
 	}
 }

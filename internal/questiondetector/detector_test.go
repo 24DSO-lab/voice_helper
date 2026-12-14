@@ -89,3 +89,36 @@ func TestDetectsRussianQuestionWithLatinTechnicalTerms(t *testing.T) {
 		t.Fatalf("reason = %q", got.Reason)
 	}
 }
+
+
+func TestAddDetailedReturnsCompletedRejectedUtterance(t *testing.T) {
+	d := New()
+	if result, complete := d.AddDetailed("Расскажи мне про Linux", true, false); complete {
+		t.Fatalf("partial utterance unexpectedly completed: %+v", result)
+	}
+	result, complete := d.AddDetailed("Linux это ядро", true, true)
+	if !complete {
+		t.Fatal("expected speech boundary to complete utterance")
+	}
+	if result.Text != "Расскажи мне про Linux Linux это ядро" {
+		t.Fatalf("assembled text = %q", result.Text)
+	}
+	if result.SegmentCount != 2 {
+		t.Fatalf("segment count = %d, want 2", result.SegmentCount)
+	}
+	if result.Question != nil {
+		t.Fatalf("ordinary assembled statement unexpectedly detected: %+v", result.Question)
+	}
+}
+
+func TestAddDetailedReportsDuplicateUtterance(t *testing.T) {
+	d := New()
+	first, complete := d.AddDetailed("Как вы решали эту задачу?", true, true)
+	if !complete || first.Duplicate || first.Question == nil {
+		t.Fatalf("unexpected first result: %+v, complete=%v", first, complete)
+	}
+	second, complete := d.AddDetailed("Как вы решали эту задачу?", true, true)
+	if !complete || !second.Duplicate {
+		t.Fatalf("expected duplicate result, got %+v, complete=%v", second, complete)
+	}
+}
