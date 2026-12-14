@@ -15,6 +15,7 @@ const (
  ClassificationUncertain = "uncertain"
  maxClassificationUtteranceRunes = 4000
  maxClassificationContextRunes = 6000
+	classificationMaxCompletionTokens = 1024
 )
 
 type UtteranceClassification struct {
@@ -41,7 +42,14 @@ func ClassifyInterviewUtterance(ctx context.Context, provider Provider, utteranc
   "Не определяй личность говорящего по источнику аудио и не додумывай содержание. Для candidate_question заполни question цитатой исходной реплики; иначе оставь пустым."
  user := "Последняя завершённая реплика:\n"+utterance
  if contextBuilder.Len()>0 { user="Предыдущий контекст (только для понимания):\n"+contextBuilder.String()+"\n"+user }
- raw,err:=provider.Complete(ctx,[]Message{{Role:"system",Content:system},{Role:"user",Content:user}})
+ messages := []Message{{Role:"system",Content:system},{Role:"user",Content:user}}
+	var raw string
+	var err error
+	if configured, ok := provider.(MaxTokenCompleter); ok {
+		raw, err = configured.CompleteWithMaxTokens(ctx, messages, classificationMaxCompletionTokens)
+	} else {
+		raw, err = provider.Complete(ctx, messages)
+	}
  if err!=nil { return UtteranceClassification{},err }
  raw=strings.TrimSpace(raw); raw=strings.TrimPrefix(raw,"```json"); raw=strings.TrimPrefix(raw,"```"); raw=strings.TrimSuffix(raw,"```")
  var result UtteranceClassification
