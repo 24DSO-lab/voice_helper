@@ -343,3 +343,11 @@ func TestSingleCallInterviewPipelineRunsOnlyWhenLLMEnabledAndCancelsOnDisable(t 
 		t.Fatal("disabling LLM did not cancel semantic classification")
 	}
 }
+
+func TestClaimFluxTurnDeduplicatesTurnIndexes(t *testing.T) {
+	service:=&AppService{}
+	if !service.claimFluxTurn(1) { t.Fatal("first turn index should be accepted") }
+	if service.claimFluxTurn(1) { t.Fatal("duplicate turn index should be rejected") }
+	if service.claimFluxTurn(0) { t.Fatal("out-of-order turn index should be rejected") }
+	if !service.claimFluxTurn(2) { t.Fatal("next turn index should be accepted") }
+}
