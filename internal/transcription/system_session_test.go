@@ -114,11 +114,26 @@ func TestSystemSessionBatchesAudioInto80MillisecondChunks(t *testing.T) {
 	close(frames)
 
 	connection := newFakeStreamConnection()
+	states := make(chan string, 3)
 	session := newSystemSession(frames, DeepgramConfig{APIKey: "test"}, func(context.Context, DeepgramConfig) (streamConnection, error) {
 		return connection, nil
-	}, nil, nil)
+	}, nil, func(state, _ string) { states <- state })
 	if err := session.Start(context.Background()); err != nil { t.Fatal(err) }
-	session.Stop()
+	select {
+	case state := <-states:
+		if state != "connecting" { t.Fatalf("first state = %q, want connecting", state) }
+	case <-time.After(time.Second): t.Fatal("timed out waiting for connecting state")
+	}
+	select {
+	case state := <-states:
+		if state != "active" { t.Fatalf("second state = %q, want active", state) }
+	case <-time.After(time.Second): t.Fatal("timed out waiting for active state")
+	}
+	select {
+	case state := <-states:
+		if state != "stopped" { t.Fatalf("terminal state = %q, want stopped", state) }
+	case <-time.After(time.Second): t.Fatal("timed out waiting for stopped state")
+	}
 
 	connection.mu.Lock()
 	defer connection.mu.Unlock()
