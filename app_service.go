@@ -174,10 +174,12 @@ func (s *AppService) stopDiagnosticLog(reason string) {
 	s.mu.Lock()
 	logger := s.diagnosticLogger
 	s.diagnosticLogger = nil
-	if logger != nil {
-		s.diagnosticLogPath = logger.Path()
-	}
 	s.mu.Unlock()
+	if logger != nil {
+		s.mu.Lock()
+		s.diagnosticLogPath = logger.Path()
+		s.mu.Unlock()
+	}
 	if logger == nil {
 		return
 	}
@@ -659,10 +661,26 @@ func (s *AppService) StartTranscription() error {
 
 	detector := questiondetector.New()
 	endpointing, _ := strconv.Atoi(os.Getenv("DEEPGRAM_ENDPOINTING"))
+	snapshot := engine.Snapshot()
+	s.startDiagnosticLog(map[string]any{
+		"stt_provider": "Deepgram Nova-3",
+		"source": "system",
+		"endpointing_ms": endpointing,
+		"system_sample_rate": snapshot.System.SampleRate,
+		"system_channels": snapshot.System.Channels,
+		"microphone_is_local_only": true,
+	})
 	session := transcription.NewSystemSession(systemFrames, transcription.DeepgramConfig{
 		APIKey: providersettings.DeepgramAPIKey(),
 		Endpointing: endpointing,
 	}, func(result transcription.TranscriptResult) {
+		s.recordDiagnostic("transcript_result", map[string]any{
+			"text": result.Text,
+			"is_final": result.IsFinal,
+			"speech_final": result.SpeechFinal,
+			"start_seconds": result.Start,
+			"duration_seconds": result.Duration,
+		})
 		s.mu.RLock()
 		app := s.app
 		s.mu.RUnlock()
@@ -672,14 +690,48 @@ func (s *AppService) StartTranscription() error {
 				SpeechFinal:result.SpeechFinal, Start:result.Start, Duration:result.Duration,
 			})
 		}
-		if question, ok := detector.Add(result.Text, result.IsFinal, result.SpeechFinal); ok {
-			event := QuestionEvent{Source: "system", Text: question.Text, Reason: question.Reason}
-			if app != nil {
-				app.Event.Emit("question:detected", event)
-			}
-			s.handleDetectedQuestion(event)
+		assembled, complete := detector.AddDetailed(result.Text, result.IsFinal, result.SpeechFinal)
+		if !complete || assembled.Text == "" {
+			return
 		}
+		detected := assembled.Question != nil && !assembled.Duplicate
+		reason := "no_lexical_match"
+		if assembled.Duplicate {
+			reason = "duplicate_utterance"
+		} else if assembled.Question != nil {
+			reason = assembled.Question.Reason
+		}
+		s.recordDiagnostic("utterance_completed", map[string]any{
+			"text": assembled.Text,
+			"segment_count": assembled.SegmentCount,
+			"duplicate": assembled.Duplicate,
+		})
+		s.recordDiagnostic("question_detection", map[string]any{
+			"detected": detected,
+			"reason": reason,
+			"text": assembled.Text,
+			"detector": "current_lexical_heuristics",
+		})
+		if !detected {
+			s.recordDiagnostic("llm_not_invoked", map[string]any{
+				"reason": reason,
+				"details": "LLM hint generation is downstream of question detection",
+			})
+			return
+		}
+		question := *assembled.Question
+		event := QuestionEvent{Source: "system", Text: question.Text, Reason: question.Reason}
+		s.recordDiagnostic("question_event_emitted", map[string]any{"text": event.Text, "reason": event.Reason})
+		if app != nil {
+			app.Event.Emit("question:detected", event)
+		}
+		s.handleDetectedQuestion(event)
 	}, func(state, message string) {
+		fields := map[string]any{"state": state}
+		if message != "" {
+			fields["error"] = message
+		}
+		s.recordDiagnostic("transcription_state", fields)
 		s.mu.Lock()
 		s.transcriptionState = state
 		s.transcriptionError = message
@@ -698,6 +750,7 @@ func (s *AppService) StartTranscription() error {
 	s.transcription = session
 	s.mu.Unlock()
 	if err := session.Start(ctx); err != nil {
+		s.recordDiagnostic("transcription_start_failed", map[string]any{"error": err.Error()})
 		s.mu.Lock()
 		if s.transcription == session {
 			s.transcription = nil
@@ -707,6 +760,7 @@ func (s *AppService) StartTranscription() error {
 		s.transcriptionError = err.Error()
 		s.mu.Unlock()
 		s.publishTranscriptionStatus()
+		s.stopDiagnosticLog("start_failed")
 		return err
 	}
 	s.mu.Lock()
@@ -727,12 +781,15 @@ func (s *AppService) StopTranscription() error {
 		s.transcriptionError = ""
 		s.mu.Unlock()
 		s.publishTranscriptionStatus()
+		s.stopDiagnosticLog("stopped")
 		return nil
 	}
 	s.transcriptionState = "stopping"
 	s.mu.Unlock()
+	s.recordDiagnostic("transcription_stop_requested", nil)
 	s.publishTranscriptionStatus()
 	session.Stop()
+	s.stopDiagnosticLog("stopped")
 	return nil
 }
 
