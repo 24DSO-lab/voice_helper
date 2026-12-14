@@ -464,6 +464,7 @@ func (s *AppService) handleCompletedTurn(turn string, recent []string) {
 		s.recordDiagnostic("llm_interview_turn_cancelled", map[string]any{"generation":oldGeneration,"reason":"superseded_by_new_turn"})
 	}
 	if app != nil {
+		app.Event.Emit("question:reset", nil)
 		app.Event.Emit("llm:hint", LLMHintEvent{Generation:generation, Reset:true})
 	}
 	s.publishLLMStatus()
@@ -519,6 +520,13 @@ func (s *AppService) handleCompletedTurn(turn string, recent []string) {
 		}
 		if requestErr != nil { fields["error"] = requestErr.Error() }
 		s.recordDiagnostic("llm_interview_turn_request_finished",fields)
+		if requestErr == nil {
+			s.recordDiagnostic("question_detection",map[string]any{
+				"detected":result.Classification==llm.ClassificationCandidateQuestion,
+				"reason":result.Classification,"question":result.Question,
+				"detector":"single_call_llm_interview_response","generation":generation,
+			})
+		}
 		s.finishInterviewTurn(generation,result,requestErr)
 	}()
 }
