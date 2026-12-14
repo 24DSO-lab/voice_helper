@@ -679,7 +679,7 @@ func (s *AppService) GetTranscriptionStatus() TranscriptionStatus {
 }
 
 func (s *AppService) transcriptionStatusLocked() TranscriptionStatus {
-	return TranscriptionStatus{State:s.transcriptionState, Provider:"Deepgram Nova-3", Source:"system", Error:s.transcriptionError}
+	return TranscriptionStatus{State:s.transcriptionState, Provider:"Deepgram Flux STT", Source:"system", Error:s.transcriptionError}
 }
 
 func (s *AppService) StartAudioCapture() error {
@@ -784,7 +784,7 @@ func (s *AppService) StartTranscription() error {
 	endpointing, _ := strconv.Atoi(os.Getenv("DEEPGRAM_ENDPOINTING"))
 	snapshot := engine.Snapshot()
 	s.startDiagnosticLog(map[string]any{
-		"stt_provider": "Deepgram Nova-3",
+		"stt_provider": "Deepgram Flux STT",
 		"source": "system",
 		"endpointing_ms": endpointing,
 		"system_sample_rate": snapshot.System.SampleRate,
@@ -799,24 +799,28 @@ func (s *AppService) StartTranscription() error {
 	})
 	session := transcription.NewSystemSession(systemFrames, transcription.DeepgramConfig{
 		APIKey: providersettings.DeepgramAPIKey(),
-		Endpointing: endpointing,
+		EOTTimeoutMillis: endpointing,
 	}, func(result transcription.TranscriptResult) {
-		s.recordDiagnostic("transcript_result", map[string]any{
-			"text": result.Text,
-			"is_final": result.IsFinal,
-			"speech_final": result.SpeechFinal,
+		s.recordDiagnostic("flux_turn_event", map[string]any{
+			"event": result.Event,
+			"turn_index": result.TurnIndex,
+			"transcript": result.Text,
 			"start_seconds": result.Start,
 			"duration_seconds": result.Duration,
+			"end_of_turn_confidence": result.Confidence,
 			"speaker_identity": "unknown",
 		})
 		s.mu.RLock()
 		app := s.app
 		s.mu.RUnlock()
-		if app != nil {
+		if app != nil && result.Text != "" {
 			app.Event.Emit("transcription:result", TranscriptEvent{
 				Source:"system", Text:result.Text, IsFinal:result.IsFinal,
 				SpeechFinal:result.SpeechFinal, Start:result.Start, Duration:result.Duration,
 			})
+		}
+		if result.Event != "EndOfTurn" {
+			return
 		}
 		segment, recent, stable := detector.AddFinalSegment(result.Text, result.IsFinal, result.Start)
 		if stable {
