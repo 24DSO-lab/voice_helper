@@ -194,13 +194,29 @@ onUnmounted(() => {
         </div>
         <p v-if="interviewError" class="mt-3 text-center text-sm text-rose-300" role="alert">{{ interviewError }}</p>
         <p v-if="llmError || llmStatus.error" class="mt-2 text-center text-xs text-amber-300">{{ llmError || llmStatus.error }}</p>
-        <div class="mt-10">
-          <p class="mb-2 text-xs text-slate-500">Вопрос</p>
-          <p class="min-h-16 whitespace-pre-wrap text-lg leading-8 text-slate-100">{{ detectedQuestions[0]?.text || "" }}</p>
-        </div>
-        <div class="mt-8">
-          <p class="mb-2 text-xs text-slate-500">Ответ</p>
-          <p class="min-h-28 whitespace-pre-wrap text-base leading-7 text-slate-100">{{ llmHints[0]?.text || "" }}</p>
+        <div class="mt-10 max-h-[65vh] space-y-4 overflow-y-auto pr-2">
+          <p v-if="llmHints.length === 0" class="py-10 text-center text-sm text-slate-500">
+            Здесь появятся вопросы и подсказки.
+          </p>
+          <article
+            v-for="(hint, index) in llmHints"
+            :key="hint.generation"
+            class="rounded-xl border p-4"
+            :class="index === 0 ? 'border-blue-400/30 bg-blue-400/5' : 'border-white/10 bg-slate-900/40'"
+          >
+            <div class="flex items-start justify-between gap-3">
+              <p class="text-xs text-slate-500">{{ index === 0 ? "Новый вопрос" : "Предыдущий вопрос" }}</p>
+              <span v-if="!hint.done && index === 0" class="text-[11px] text-blue-300">
+                Формируется
+              </span>
+            </div>
+            <p class="mt-2 whitespace-pre-wrap text-base leading-7 text-slate-100">
+              {{ hint.question || "Определяю вопрос..." }}
+            </p>
+            <p class="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-300">
+              {{ hint.text || (hint.done ? "Ответ не получен." : "Готовлю подсказку...") }}
+            </p>
+          </article>
         </div>
       </section>
     </template>

@@ -182,7 +182,6 @@ export const useAppStore = defineStore("app", () => {
   const transcript = ref<TranscriptEvent[]>([]);
   const detectedQuestions = ref<QuestionEvent[]>([]);
   const llmHints = ref<LLMHintEvent[]>([]);
-  const activeHintGeneration = ref(0);
   const candidateProfile = ref<CandidateProfile>({ resumeText: "", vacancyText: "" });
   const isLoadingProfile = ref(false);
   const isSavingProfile = ref(false);
@@ -364,17 +363,24 @@ export const useAppStore = defineStore("app", () => {
   }
 
   function addLLMHint(hint: LLMHintEvent): void {
-    if (hint.reset) {
-      activeHintGeneration.value = hint.generation;
-      llmHints.value.unshift({ generation: hint.generation, question: "", text: "" });
+    let current = llmHints.value.find((item) => item.generation === hint.generation);
+
+    if (hint.reset && !current) {
+      current = {
+        generation: hint.generation,
+        question: hint.question ?? "",
+        text: "",
+        done: hint.done ?? false,
+      };
+      llmHints.value.unshift(current);
       if (llmHints.value.length > 30) llmHints.value.pop();
       return;
     }
-    if (hint.generation !== activeHintGeneration.value) return;
-    const current = llmHints.value[0];
-    if (!current || current.generation !== hint.generation) return;
+
+    if (!current) return;
     if (hint.question) current.question = hint.question;
     if (hint.text) current.text = (current.text ?? "") + hint.text;
+    if (hint.done) current.done = true;
   }
 
   async function setLLMGenerationEnabled(enabled: boolean): Promise<void> {
