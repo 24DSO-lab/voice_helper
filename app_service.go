@@ -531,17 +531,13 @@ func (s *AppService) handleCompletedTurnWithExclusions(turn string, recent, excl
 		oldCancel()
 		s.recordDiagnostic("llm_interview_turn_cancelled", map[string]any{"generation":oldGeneration,"reason":"superseded_by_new_turn"})
 	}
-	if app != nil {
-		app.Event.Emit("question:reset", nil)
-		app.Event.Emit("llm:hint", LLMHintEvent{Generation:generation, Reset:true})
-	}
 	s.publishLLMStatus()
 
 	candidate := s.candidateProfileForHints()
 	messages, err := llm.BuildInterviewResponseMessagesExcluding(turn, recent, candidate, excluded)
 	if err != nil {
 		s.recordDiagnostic("llm_interview_turn_rejected", map[string]any{"generation":generation,"reason":err.Error()})
-		s.finishInterviewTurn(generation, llm.InterviewResponse{}, err)
+		s.finishInterviewTurn(generation, llm.InterviewResponse{}, err, false)
 		if onFinished != nil { onFinished(llm.InterviewResponse{}, err) }
 		return
 	}
@@ -558,15 +554,21 @@ func (s *AppService) handleCompletedTurnWithExclusions(turn string, recent, excl
 		started := time.Now()
 		s.recordDiagnostic("llm_interview_turn_request_started", map[string]any{"generation":generation})
 		question := ""
+		questionEmitted := false
 		firstAnswerDelta := false
 		result, requestErr := llm.StreamInterviewResponseExcluding(ctx, provider, messages, turn, excluded,
 			func(value string) {
 				question = value
+				questionEmitted = true
 				s.mu.RLock()
 				current := generation == s.llmGeneration && s.llmEnabled
 				currentApp := s.app
 				s.mu.RUnlock()
 				if !current { return }
+				if currentApp != nil {
+					currentApp.Event.Emit("question:reset", nil)
+					currentApp.Event.Emit("llm:hint", LLMHintEvent{Generation:generation, Reset:true})
+				}
 				event := QuestionEvent{Source:"system",Text:value,Reason:"llm_semantic_classifier"}
 				if currentApp != nil { currentApp.Event.Emit("question:detected",event) }
 				s.recordDiagnostic("question_event_emitted",map[string]any{"generation":generation,"text":value,"reason":"llm_semantic_classifier"})
@@ -601,7 +603,7 @@ func (s *AppService) handleCompletedTurnWithExclusions(turn string, recent, excl
 				"detector":"single_call_llm_interview_response","generation":generation,
 			})
 		}
-		s.finishInterviewTurn(generation,result,requestErr)
+		s.finishInterviewTurn(generation,result,requestErr,questionEmitted)
 		if onFinished != nil { onFinished(result, requestErr) }
 	}()
 }
@@ -735,19 +737,26 @@ func (s *AppService) updateFluxTurnSnapshot(result transcription.TranscriptResul
 	state.text = boundFluxSnapshot(result.Text)
 	if recent != nil { state.recent = append([]string(nil), recent...) }
 	if result.Event == "EndOfTurn" { state.completed = true }
+	droppedTurn := -1
 	if len(s.fluxTurnOrder) > fluxQuestionQueueLimit {
 		oldest := s.fluxTurnOrder[0]
 		if !s.fluxAnalysisActive || oldest != s.fluxActiveTurnIndex {
 			delete(s.fluxTurns, oldest)
 			s.fluxTurnOrder = s.fluxTurnOrder[1:]
-			s.recordDiagnostic("flux_question_queue_overflow", map[string]any{"dropped_turn_index":oldest})
+			droppedTurn = oldest
 		}
 	}
 	delay := fluxQuestionDebounce
-	if result.Event == "EagerEndOfTurn" || result.Event == "EndOfTurn" { delay = 0 }
+	if result.Event == "EagerEndOfTurn" || result.Event == "EndOfTurn" {
+		delay = 0
+		if s.fluxAnalysisTimer != nil { s.fluxAnalysisTimer.Stop(); s.fluxAnalysisTimer = nil }
+	}
 	active := s.fluxAnalysisActive
 	if !active { s.scheduleFluxAnalysisLocked(delay) }
 	s.mu.Unlock()
+	if droppedTurn >= 0 {
+		s.recordDiagnostic("flux_question_queue_overflow", map[string]any{"dropped_turn_index":droppedTurn})
+	}
 	s.recordDiagnostic("flux_question_snapshot_received", map[string]any{
 		"turn_index":result.TurnIndex,"event":result.Event,
 		"transcript_chars":len([]rune(result.Text)),"analysis_active":active,
@@ -761,8 +770,7 @@ func boundFluxSnapshot(value string) string {
 }
 
 func (s *AppService) scheduleFluxAnalysisLocked(delay time.Duration) {
-	if s.fluxAnalysisActive || !s.llmEnabled { return }
-	if s.fluxAnalysisTimer != nil { s.fluxAnalysisTimer.Stop() }
+	if s.fluxAnalysisActive || !s.llmEnabled || s.fluxAnalysisTimer != nil { return }
 	s.fluxAnalysisTimer = time.AfterFunc(delay, s.processNextFluxTurn)
 }
 
@@ -862,7 +870,7 @@ func normalizeFluxQuestion(value string) string {
 	return strings.TrimSpace(normalized.String())
 }
 
-func (s *AppService) finishInterviewTurn(generation uint64, result llm.InterviewResponse, err error) {
+func (s *AppService) finishInterviewTurn(generation uint64, result llm.InterviewResponse, err error, questionEmitted bool) {
 	s.mu.Lock()
 	if generation != s.llmGeneration || !s.llmEnabled {
 		s.mu.Unlock()
@@ -883,7 +891,7 @@ func (s *AppService) finishInterviewTurn(generation uint64, result llm.Interview
 	status := s.llmStatus
 	s.mu.Unlock()
 
-	if app != nil && err != nil {
+	if app != nil && err != nil && questionEmitted {
 		// Do not leave a partial answer or question visible when the provider fails.
 		app.Event.Emit("question:reset",nil)
 		app.Event.Emit("llm:hint",LLMHintEvent{Generation:generation,Reset:true,Done:true})
