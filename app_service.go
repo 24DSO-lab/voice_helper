@@ -781,12 +781,15 @@ func (s *AppService) StartTranscription() error {
 	}
 
 	detector := questiondetector.New()
-	endpointing, _ := strconv.Atoi(os.Getenv("DEEPGRAM_ENDPOINTING"))
+	eotTimeout, _ := strconv.Atoi(os.Getenv("DEEPGRAM_ENDPOINTING"))
+	if eotTimeout < 500 || eotTimeout > 60000 {
+		eotTimeout = 5000
+	}
 	snapshot := engine.Snapshot()
 	s.startDiagnosticLog(map[string]any{
 		"stt_provider": "Deepgram Flux STT",
 		"source": "system",
-		"endpointing_ms": endpointing,
+		"eot_timeout_ms": eotTimeout,
 		"system_sample_rate": snapshot.System.SampleRate,
 		"system_channels": snapshot.System.Channels,
 		"system_format": snapshot.System.Format,
@@ -799,7 +802,7 @@ func (s *AppService) StartTranscription() error {
 	})
 	session := transcription.NewSystemSession(systemFrames, transcription.DeepgramConfig{
 		APIKey: providersettings.DeepgramAPIKey(),
-		EOTTimeoutMillis: endpointing,
+		EOTTimeoutMillis: eotTimeout,
 	}, func(result transcription.TranscriptResult) {
 		s.recordDiagnostic("flux_turn_event", map[string]any{
 			"event": result.Event,
