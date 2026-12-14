@@ -22,7 +22,7 @@ const (
 	defaultMaxResponse    = 1 << 20
 	maxConfiguredResponse = 4 << 20
 	maxRequestBytes       = 1 << 20
-	defaultMaxTokens      = 256
+	defaultMaxTokens      = 1024
 	maxConfiguredTokens   = 4096
 	maxTemperature        = 2.0
 )
