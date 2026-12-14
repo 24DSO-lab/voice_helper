@@ -150,7 +150,7 @@ onUnmounted(() => {
 
 <template>
   <main class="mx-auto flex min-h-screen w-full max-w-6xl flex-col px-6 py-8 sm:px-10">
-    <header class="flex items-center justify-between gap-4">
+    <header v-if="activeTab !== 'workspace'" class="flex items-center justify-between gap-4">
       <div class="flex items-center gap-3">
         <div class="grid size-11 place-items-center rounded-xl border border-blue-400/20 bg-blue-400/10 text-lg font-semibold text-blue-200">
           VH
@@ -174,7 +174,7 @@ onUnmounted(() => {
         <span class="size-2 rounded-full bg-current"></span>
         {{ backendMessage }}
       </div>
-    </header>
+        </header>
 
     <nav class="mt-8 flex gap-2 border-b border-white/10 pb-2" aria-label="Основная навигация">
       <button type="button" @click="activeTab = 'workspace'">Рабочий экран</button>
@@ -530,6 +530,6 @@ onUnmounted(() => {
 
 
     </template>
-    <footer class="mt-8 border-t border-white/10 pt-5"><button type="button" :disabled="isChecking" @click="appStore.checkBackend()">{{ isChecking ? "Проверка..." : "Проверить backend" }}</button></footer>
+    <footer v-if="activeTab !== 'workspace'" class="mt-8 border-t border-white/10 pt-5"><button type="button" :disabled="isChecking" @click="appStore.checkBackend()">{{ isChecking ? "Проверка..." : "Проверить backend" }}</button></footer>
   </main>
 </template>
