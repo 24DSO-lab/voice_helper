@@ -1,6 +1,9 @@
 package questiondetector
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // Detector tracks stable transcript segments and assembles complete utterances.
 // It does not decide whether speech is a question; that decision belongs to the
@@ -24,7 +27,7 @@ func New() *Detector { return &Detector{} }
 // AddFinalSegment returns each stable Deepgram segment immediately, together
 // with bounded prior context. It deliberately does not wait for speech_final:
 // long continuous speech may never produce a speech boundary.
-func (d *Detector) AddFinalSegment(text string, isFinal bool) (string, []string, bool) {
+func (d *Detector) AddFinalSegment(text string, isFinal bool, startSeconds float64) (string, []string, bool) {
 	if !isFinal {
 		return "", nil, false
 	}
@@ -32,7 +35,7 @@ func (d *Detector) AddFinalSegment(text string, isFinal bool) (string, []string,
 	if text == "" {
 		return "", nil, false
 	}
-	key := normalize(text)
+	key := fmt.Sprintf("%.3f:%s", startSeconds, normalize(text))
 	if key == d.lastSegmentKey {
 		return "", nil, false
 	}
