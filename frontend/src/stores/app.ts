@@ -64,6 +64,30 @@ export interface LLMHintEvent {
   text: string;
 }
 
+export interface ProviderSettings {
+  deepgramEndpointing: number;
+  deepgramAPIKeyConfigured: boolean;
+  llmBaseUrl: string;
+  llmModel: string;
+  llmTimeout: string;
+  llmMaxTokens: number;
+  llmTemperature: number;
+  llmAllowInsecureLocalHttp: boolean;
+  llmApiKeyConfigured: boolean;
+}
+
+export interface ProviderSettingsInput {
+  deepgramEndpointing: number;
+  deepgramApiKey: string;
+  llmBaseUrl: string;
+  llmModel: string;
+  llmTimeout: string;
+  llmMaxTokens: number;
+  llmTemperature: number;
+  llmAllowInsecureLocalHttp: boolean;
+  llmApiKey: string;
+}
+
 
 interface BackendAudioStreamStatus {
   Source: string;
@@ -155,6 +179,17 @@ export const useAppStore = defineStore("app", () => {
   const profileError = ref("");
   const isTogglingLLM = ref(false);
   const llmError = ref("");
+  const providerSettings = ref<ProviderSettings>({
+    deepgramEndpointing: 400, deepgramAPIKeyConfigured: false,
+    llmBaseUrl: "", llmModel: "", llmTimeout: "30s", llmMaxTokens: 256,
+    llmTemperature: 0.2, llmAllowInsecureLocalHttp: false, llmApiKeyConfigured: false,
+  });
+  const deepgramAPIKeyInput = ref("");
+  const llmAPIKeyInput = ref("");
+  const isLoadingProviderSettings = ref(false);
+  const isSavingProviderSettings = ref(false);
+  const providerSettingsError = ref("");
+  const providerSettingsSaved = ref(false);
   const isStartingTranscription = ref(false);
   const isStoppingTranscription = ref(false);
   const transcriptionError = ref("");
@@ -238,6 +273,50 @@ export const useAppStore = defineStore("app", () => {
       transcriptionError.value = transcriptionStatus.value.error ?? "";
     } catch (error) {
       transcriptionError.value = error instanceof Error ? error.message : "Не удалось получить состояние транскрипции";
+    }
+  }
+
+  async function refreshProviderSettings(): Promise<void> {
+    isLoadingProviderSettings.value = true;
+    providerSettingsError.value = "";
+    try {
+      providerSettings.value = await AppService.GetProviderSettings() as unknown as ProviderSettings;
+    } catch (error) {
+      providerSettingsError.value = error instanceof Error ? error.message : "Не удалось загрузить настройки провайдеров";
+    } finally {
+      isLoadingProviderSettings.value = false;
+    }
+  }
+
+  async function saveProviderSettings(): Promise<void> {
+    isSavingProviderSettings.value = true;
+    providerSettingsError.value = "";
+    providerSettingsSaved.value = false;
+    try {
+      const input: ProviderSettingsInput = {
+        ...providerSettings.value,
+        deepgramApiKey: deepgramAPIKeyInput.value,
+        llmApiKey: llmAPIKeyInput.value,
+      };
+      await AppService.SaveProviderSettings(input);
+      deepgramAPIKeyInput.value = "";
+      llmAPIKeyInput.value = "";
+      providerSettingsSaved.value = true;
+      await refreshProviderSettings();
+    } catch (error) {
+      providerSettingsError.value = error instanceof Error ? error.message : "Не удалось сохранить настройки";
+    } finally {
+      isSavingProviderSettings.value = false;
+    }
+  }
+
+  async function clearProviderCredential(provider: "deepgram" | "llm"): Promise<void> {
+    providerSettingsError.value = "";
+    try {
+      await AppService.ClearProviderCredential(provider);
+      await refreshProviderSettings();
+    } catch (error) {
+      providerSettingsError.value = error instanceof Error ? error.message : "Не удалось удалить ключ";
     }
   }
 
@@ -383,6 +462,13 @@ export const useAppStore = defineStore("app", () => {
     profileError,
     isTogglingLLM,
     llmError,
+    providerSettings,
+    deepgramAPIKeyInput,
+    llmAPIKeyInput,
+    isLoadingProviderSettings,
+    isSavingProviderSettings,
+    providerSettingsError,
+    providerSettingsSaved,
     isStartingTranscription,
     isStoppingTranscription,
     transcriptionError,
@@ -393,6 +479,9 @@ export const useAppStore = defineStore("app", () => {
     stopAudioCapture,
     refreshTranscriptionStatus,
     refreshLLMStatus,
+    refreshProviderSettings,
+    saveProviderSettings,
+    clearProviderCredential,
     updateLLMStatus,
     addLLMHint,
     refreshCandidateProfile,

@@ -51,6 +51,7 @@ Status describes the current state of the decision and its implementation. Use t
 | [0009](0009-potential-question-detection.md) | Detect potential questions from finalized system-audio utterances | In Progress |
 | [0010](0010-openai-compatible-llm-api.md) | Use an OpenAI-compatible Chat Completions API for interchangeable LLM providers | In Progress |
 | [0011](0011-local-candidate-profile.md) | Store a local candidate profile for contextual LLM hints | In Progress |
+| [0012](0012-provider-settings-and-credentials.md) | Store provider settings locally and API keys in Windows Credential Manager | Accepted |
 
 ## ADR template
 

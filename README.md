@@ -16,7 +16,7 @@ The candidate remains in control of what to say.
 - Explicit STT start/stop controls and live interim/final transcript display; microphone PCM remains local.
 - Wails lifecycle integration, separate signal meters, and provider/transmission status events.
 
-A deterministic Russian-only potential-question detector assembles finalized Deepgram segments and highlights likely interview prompts separately from the transcript. English-only utterances are ignored. It ignores interim hypotheses and does not claim to identify the speaker. Audio is not written to disk. System audio is sent to Deepgram only after the user explicitly enables transcription; microphone audio is never sent. Configure the Deepgram provider key in the Go process environment as `DEEPGRAM_API_KEY` before launching the application. The current Deepgram adapter uses Nova-3 with Russian language settings configured in Go; there is no separate STT LLM. Do not put the key in frontend configuration or commit it to the repository.
+A deterministic Russian-only potential-question detector assembles finalized Deepgram segments and highlights likely interview prompts separately from the transcript. English-only utterances are ignored. It ignores interim hypotheses and does not claim to identify the speaker. Audio is not written to disk. System audio is sent to Deepgram only after the user explicitly enables transcription; microphone audio is never sent. Configure the Deepgram API key in the in-app Provider Settings panel; it is stored in Windows Credential Manager. The legacy `DEEPGRAM_API_KEY` process environment variable remains supported as a fallback. The current Deepgram adapter uses Nova-3 with Russian language settings; the UI exposes the endpointing interval. There is no separate STT LLM.
 
 When an OpenAI-compatible provider is configured, LLM hints can be enabled separately with an explicit UI action. When enabled, the detected question and bounded resume/vacancy text (if a profile has been saved) are sent to the configured provider. Raw audio, microphone audio, and the full transcript are never sent. Requests are limited to one every three seconds; when a newer question is eligible to be sent, it cancels an older in-flight generation. Hints are short Russian suggestions and must not invent candidate experience. Disabling LLM hints (or stopping transcription) cancels active generation.
 
@@ -24,12 +24,20 @@ When an OpenAI-compatible provider is configured, LLM hints can be enabled separ
 
 The profile editor stores one resume and one target vacancy as text in `%LOCALAPPDATA%\Voice Helper\profile.db` using SQLite. Text can be pasted or imported from plain-text `.txt` files (maximum 100 KB per field). PDF and DOCX extraction are not supported yet. The local database is not encrypted by the application; access is governed by the current Windows user account. The profile is not sent to any provider while LLM hints are disabled. When hints are enabled, up to 6,000 runes of resume text and 4,000 runes of vacancy text may be included with a detected question. The profile can be cleared from the UI.
 
-The OpenAI-compatible LLM provider can be configured through Go process environment variables:
-- `LLM_BASE_URL` and `LLM_MODEL` are required together to mark the provider configured.
-- `LLM_API_KEY` is optional for local endpoints and is kept only in the Go process.
-- `LLM_TIMEOUT` is an optional Go duration (for example, `30s`).
-- `LLM_MAX_TOKENS` and `LLM_TEMPERATURE` are optional bounded generation settings.
-- `LLM_ALLOW_INSECURE_LOCAL_HTTP=true` permits plain HTTP only for loopback hosts such as `localhost`; remote endpoints must use HTTPS.
+The Deepgram and OpenAI-compatible LLM providers can be configured in the in-app Provider Settings panel. Non-secret values are stored in `%LOCALAPPDATA%\\Voice Helper\\settings.json`; API keys are stored separately in Windows Credential Manager and are never returned to the frontend. Blank key fields preserve existing credentials. Use the explicit remove-key actions to delete a saved credential. Configuration changes take effect after restarting the application.
+
+The LLM settings include:
+- API base URL and model identifier.
+- Optional API key (not required by some local endpoints).
+- Request timeout, maximum output tokens, and temperature.
+- An explicit opt-in for plain HTTP on loopback-only local endpoints.
+
+The legacy Go process environment variables remain supported when no saved setting overrides them:
+- `LLM_BASE_URL` and `LLM_MODEL` configure the compatible endpoint and model.
+- `LLM_API_KEY` is optional for local endpoints and stays in the Go process.
+- `LLM_TIMEOUT`, `LLM_MAX_TOKENS`, and `LLM_TEMPERATURE` are optional generation settings.
+- `LLM_ALLOW_INSECURE_LOCAL_HTTP=true` permits plain HTTP only for loopback hosts such as `localhost`.
+- `DEEPGRAM_API_KEY` supplies the Deepgram key when no key is saved in Windows Credential Manager.
 
 Example PowerShell setup for the current process (replace placeholders; do not commit real credentials):
 

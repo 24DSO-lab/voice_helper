@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"time"
 
 	"github.com/24dso-lab/voice_helper/internal/audio"
 	"github.com/24dso-lab/voice_helper/internal/llm"
 	"github.com/24dso-lab/voice_helper/internal/profile"
+	"github.com/24dso-lab/voice_helper/internal/providersettings"
 	"github.com/24dso-lab/voice_helper/internal/questiondetector"
 	"github.com/24dso-lab/voice_helper/internal/storage"
 	"github.com/24dso-lab/voice_helper/internal/transcription"
@@ -111,6 +113,9 @@ func (s *AppService) ServiceStartup(ctx context.Context, _ application.ServiceOp
 	}
 	s.mu.Unlock()
 
+	if err := providersettings.ApplyToEnvironment(); err != nil {
+		return fmt.Errorf("load provider settings: %w", err)
+	}
 	s.loadLLMConfiguration()
 	s.initializeProfileStorage()
 	return nil
@@ -203,6 +208,7 @@ func (s *AppService) candidateProfileForHints() profile.Profile {
 
 func (s *AppService) loadLLMConfiguration() {
 	config, configured, err := llm.LoadOpenAICompatibleConfig(os.Getenv)
+	config.APIKey = providersettings.LLMAPIKey()
 	if err != nil {
 		s.mu.Lock()
 		s.llmProvider = nil
@@ -511,8 +517,10 @@ func (s *AppService) StartTranscription() error {
 	}
 
 	detector := questiondetector.New()
+	endpointing, _ := strconv.Atoi(os.Getenv("DEEPGRAM_ENDPOINTING"))
 	session := transcription.NewSystemSession(systemFrames, transcription.DeepgramConfig{
-		APIKey: os.Getenv("DEEPGRAM_API_KEY"),
+		APIKey: providersettings.DeepgramAPIKey(),
+		Endpointing: endpointing,
 	}, func(result transcription.TranscriptResult) {
 		s.mu.RLock()
 		app := s.app
