@@ -115,6 +115,7 @@ type LLMHintEvent struct {
 	Question string `json:"question,omitempty"`
 	Text string `json:"text,omitempty"`
 	Reset bool `json:"reset,omitempty"`
+	Discard bool `json:"discard,omitempty"`
 	Done bool `json:"done,omitempty"`
 }
 
@@ -140,8 +141,10 @@ type fluxTurnSnapshot struct {
 	}
 
 const (
-	fluxQuestionInitialDelay = 650 * time.Millisecond
-	fluxQuestionFollowUpDelay = 300 * time.Millisecond
+	// Debounce snapshots so short pauses and transcript revisions do not trigger answers.
+	fluxQuestionInitialDelay = 1800 * time.Millisecond
+	fluxQuestionFollowUpDelay = 1200 * time.Millisecond
+	fluxQuestionEndOfTurnDelay = 500 * time.Millisecond
 	fluxQuestionQueueLimit = 8
 	maxFluxSnapshotRunes = 4000
 )
@@ -622,8 +625,23 @@ func (s *AppService) updateFluxTurnSnapshot(result transcription.TranscriptResul
 		s.fluxTurns[result.TurnIndex] = state
 		s.fluxTurnOrder = append(s.fluxTurnOrder, result.TurnIndex)
 	}
-	state.text = boundFluxSnapshot(result.Text)
+	nextText := boundFluxSnapshot(result.Text)
+	snapshotChanged := state.text != nextText
+	state.text = nextText
 	if recent != nil { state.recent = append([]string(nil), recent...) }
+	if result.Event == "TurnResumed" {
+		state.needsNextQuestion = true
+	}
+	invalidateActive := s.fluxAnalysisActive && s.fluxActiveTurnIndex == result.TurnIndex && (snapshotChanged || result.Event == "TurnResumed")
+	var cancel context.CancelFunc
+	invalidatedGeneration := uint64(0)
+	if invalidateActive {
+		cancel = s.llmCancel
+		s.llmCancel = nil
+		invalidatedGeneration = s.llmGeneration
+		s.llmGeneration++
+		if s.llmProvider != nil { s.llmStatus.State = "enabled"; s.llmStatus.Error = "" }
+	}
 	droppedTurn := -1
 	if len(s.fluxTurnOrder) > fluxQuestionQueueLimit {
 		for position, candidate := range s.fluxTurnOrder {
@@ -635,13 +653,24 @@ func (s *AppService) updateFluxTurnSnapshot(result transcription.TranscriptResul
 		}
 	}
 	delay := fluxQuestionInitialDelay
-	if result.Event == "EndOfTurn" {
-		delay = 0
-		if s.fluxAnalysisTimer != nil { s.fluxAnalysisTimer.Stop(); s.fluxAnalysisTimer = nil }
-	}
+	if result.Event == "EndOfTurn" { delay = fluxQuestionEndOfTurnDelay }
 	active := s.fluxAnalysisActive
-	if !active { s.scheduleFluxAnalysisLocked(delay) }
+	if !active {
+		if s.fluxAnalysisTimer != nil { s.fluxAnalysisTimer.Stop(); s.fluxAnalysisTimer = nil }
+		s.scheduleFluxAnalysisLocked(delay)
+	}
 	s.mu.Unlock()
+	if cancel != nil { cancel() }
+	if invalidateActive {
+		s.mu.RLock(); app := s.app; s.mu.RUnlock()
+		if app != nil { app.Event.Emit("llm:hint", LLMHintEvent{Generation: invalidatedGeneration, Discard: true}) }
+		reason := "transcript_changed"
+		if result.Event == "TurnResumed" { reason = "turn_resumed" }
+		s.recordDiagnostic("flux_question_analysis_invalidated", map[string]any{
+			"turn_index": result.TurnIndex, "generation": invalidatedGeneration,
+			"reason": reason, "request_cancelled": cancel != nil,
+		})
+	}
 	if droppedTurn >= 0 {
 		s.recordDiagnostic("flux_question_queue_overflow", map[string]any{"dropped_turn_index":droppedTurn})
 	}
