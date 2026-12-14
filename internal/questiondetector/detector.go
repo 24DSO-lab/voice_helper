@@ -83,6 +83,23 @@ func classify(text string) (string, bool) {
 	if startsWithAny(lower, promptStarts) {
 		return "interview_prompt", true
 	}
+
+	// Spoken questions often contain a short lead-in ("А если мы говорим...")
+	// before the actual interrogative construction. Deepgram may also omit
+	// terminal punctuation, so recognize common question phrases anywhere
+	// in the finalized utterance.
+	normalized := " " + normalize(lower) + " "
+	embeddedQuestionPhrases := []string{
+		"как лучше", "как правильно", "как настроить", "как нам",
+		"как вы считаете", "что лучше", "что делать", "каким образом",
+		"какие варианты", "когда лучше", "когда нужно", "когда стоит",
+		"где лучше",
+	}
+	for _, phrase := range embeddedQuestionPhrases {
+		if strings.Contains(normalized, " "+phrase+" ") {
+			return "embedded_interrogative", true
+		}
+	}
 	return "", false
 }
 
