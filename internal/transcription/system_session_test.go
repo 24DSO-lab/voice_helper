@@ -103,6 +103,33 @@ func TestSystemSessionSendsOnlySystemFrames(t *testing.T) {
 	}
 }
 
+func TestSystemSessionBatchesAudioInto80MillisecondChunks(t *testing.T) {
+	frames := make(chan audio.Frame, 8)
+	for i := 0; i < 8; i++ {
+		frames <- audio.Frame{
+			Source: audio.SourceSystem, SampleRate: 48000, Channels: 2,
+			Data: stereoPCM(make([]float32, 480), make([]float32, 480)),
+		}
+	}
+	close(frames)
+
+	connection := newFakeStreamConnection()
+	session := newSystemSession(frames, DeepgramConfig{APIKey: "test"}, func(context.Context, DeepgramConfig) (streamConnection, error) {
+		return connection, nil
+	}, nil, nil)
+	if err := session.Start(context.Background()); err != nil { t.Fatal(err) }
+	session.Stop()
+
+	connection.mu.Lock()
+	defer connection.mu.Unlock()
+	if len(connection.sent) != 1 {
+		t.Fatalf("sent %d chunks, want one 80ms chunk", len(connection.sent))
+	}
+	if len(connection.sent[0]) != fluxAudioChunkBytes {
+		t.Fatalf("chunk size = %d bytes, want %d", len(connection.sent[0]), fluxAudioChunkBytes)
+	}
+}
+
 func TestSystemSessionRequiresAPIKey(t *testing.T) {
 	session := newSystemSession(make(chan audio.Frame), DeepgramConfig{}, func(context.Context, DeepgramConfig) (streamConnection, error) {
 		t.Fatal("connection factory must not be called without an API key")
