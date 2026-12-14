@@ -42,6 +42,9 @@ type AppService struct {
 	llmCancel context.CancelFunc
 	llmGeneration uint64
 	llmLastRequest time.Time
+	classificationCancel context.CancelFunc
+	classificationGeneration uint64
+	classificationLastRequest time.Time
 	diagnosticLogger *diagnostics.Logger
 	diagnosticLogPath string
 	diagnosticLogError string
@@ -415,7 +418,10 @@ func (s *AppService) DisableLLMGeneration() error {
 	s.llmEnabled = false
 	s.llmGeneration++
 	cancel := s.llmCancel
+	classificationCancel := s.classificationCancel
 	s.llmCancel = nil
+	s.classificationCancel = nil
+	s.classificationGeneration++
 	s.llmStatus.Enabled = false
 	s.llmStatus.TransmissionEnabled = false
 	s.llmStatus.Error = ""
@@ -426,12 +432,85 @@ func (s *AppService) DisableLLMGeneration() error {
 	if cancel != nil {
 		cancel()
 	}
+	if classificationCancel != nil {
+		classificationCancel()
+	}
 	s.recordDiagnostic("llm_disabled", map[string]any{"request_cancelled": cancel != nil})
 	s.publishLLMStatus()
 	return nil
 }
 
 const llmRequestInterval = 3 * time.Second
+
+const classificationRequestInterval = 1500 * time.Millisecond
+const classificationTimeout = 15 * time.Second
+const maxRecentUtterances = 5
+
+func (s *AppService) classifyCompletedUtterance(utterance string, recent []string) {
+	s.mu.Lock()
+	if !s.llmEnabled || s.llmProvider == nil || s.ctx == nil {
+		reason := "llm_disabled"
+		if s.llmEnabled && s.llmProvider == nil { reason = "provider_unavailable" }
+		s.mu.Unlock()
+		s.recordDiagnostic("question_classification_skipped", map[string]any{"reason": reason, "utterance": utterance})
+		return
+	}
+	now := time.Now()
+	if !s.classificationLastRequest.IsZero() && now.Sub(s.classificationLastRequest) < classificationRequestInterval {
+		remaining := classificationRequestInterval - now.Sub(s.classificationLastRequest)
+		s.mu.Unlock()
+		s.recordDiagnostic("question_classification_skipped", map[string]any{"reason":"rate_limited","retry_after_ms":remaining.Milliseconds(),"utterance":utterance})
+		return
+	}
+	oldCancel := s.classificationCancel
+	s.classificationGeneration++
+	generation := s.classificationGeneration
+	ctx, cancel := context.WithTimeout(s.ctx, classificationTimeout)
+	s.classificationCancel = cancel
+	s.classificationLastRequest = now
+	provider := s.llmProvider
+	status := s.llmStatus
+	s.mu.Unlock()
+	if oldCancel != nil { oldCancel() }
+	s.recordDiagnostic("question_classification_request_started", map[string]any{
+		"generation":generation,"provider":status.Provider,"model":status.Model,
+		"utterance":utterance,"context_utterances":len(recent),
+	})
+	go func() {
+		started := time.Now()
+		result, err := llm.ClassifyInterviewUtterance(ctx, provider, utterance, recent)
+		cancel()
+		s.mu.Lock()
+		current := generation == s.classificationGeneration && s.llmEnabled
+		if generation == s.classificationGeneration { s.classificationCancel = nil }
+		app := s.app
+		s.mu.Unlock()
+		fields := map[string]any{"generation":generation,"duration_ms":time.Since(started).Milliseconds(),"success":err==nil}
+		if err != nil { fields["error"] = err.Error() } else {
+			fields["classification"] = result.Kind
+			fields["question"] = result.Question
+		}
+		s.recordDiagnostic("question_classification_finished",fields)
+		if !current {
+			s.recordDiagnostic("question_classification_ignored",map[string]any{"generation":generation,"reason":"stale_or_disabled"})
+			return
+		}
+		if err != nil {
+			s.recordDiagnostic("question_classification_failed",map[string]any{"generation":generation,"error":err.Error()})
+			return
+		}
+		s.recordDiagnostic("question_detection",map[string]any{
+			"detected":result.Kind==llm.ClassificationCandidateQuestion,
+			"reason":result.Kind,"text":utterance,"detector":"llm_semantic_classifier",
+		})
+		if result.Kind != llm.ClassificationCandidateQuestion { return }
+		event := QuestionEvent{Source:"system",Text:utterance,Reason:"llm_semantic_classifier"}
+		s.recordDiagnostic("question_event_emitted",map[string]any{"text":event.Text,"reason":event.Reason})
+		if app != nil { app.Event.Emit("question:detected",event) }
+		s.handleDetectedQuestion(event)
+	}()
+}
+
 
 func (s *AppService) handleDetectedQuestion(question QuestionEvent) {
 	s.mu.Lock()
@@ -688,6 +767,8 @@ func (s *AppService) StartTranscription() error {
 	}
 
 	detector := questiondetector.New()
+	var utteranceHistory []string
+	var historyMu sync.Mutex
 	endpointing, _ := strconv.Atoi(os.Getenv("DEEPGRAM_ENDPOINTING"))
 	snapshot := engine.Snapshot()
 	s.startDiagnosticLog(map[string]any{
@@ -729,39 +810,24 @@ func (s *AppService) StartTranscription() error {
 		if !complete || assembled.Text == "" {
 			return
 		}
-		detected := assembled.Question != nil && !assembled.Duplicate
-		reason := "no_lexical_match"
-		if assembled.Duplicate {
-			reason = "duplicate_utterance"
-		} else if assembled.Question != nil {
-			reason = assembled.Question.Reason
-		}
 		s.recordDiagnostic("utterance_completed", map[string]any{
 			"text": assembled.Text,
 			"segment_count": assembled.SegmentCount,
 			"duplicate": assembled.Duplicate,
 			"speaker_identity": "unknown",
 		})
-		s.recordDiagnostic("question_detection", map[string]any{
-			"detected": detected,
-			"reason": reason,
-			"text": assembled.Text,
-			"detector": "current_lexical_heuristics",
-		})
-		if !detected {
-			s.recordDiagnostic("llm_not_invoked", map[string]any{
-				"reason": reason,
-				"details": "LLM hint generation is downstream of question detection",
-			})
+		if assembled.Duplicate {
+			s.recordDiagnostic("question_classification_skipped", map[string]any{"reason":"duplicate_utterance","utterance":assembled.Text})
 			return
 		}
-		question := *assembled.Question
-		event := QuestionEvent{Source: "system", Text: question.Text, Reason: question.Reason}
-		s.recordDiagnostic("question_event_emitted", map[string]any{"text": event.Text, "reason": event.Reason})
-		if app != nil {
-			app.Event.Emit("question:detected", event)
+		historyMu.Lock()
+		recent := append([]string(nil), utteranceHistory...)
+		utteranceHistory = append(utteranceHistory, assembled.Text)
+		if len(utteranceHistory) > maxRecentUtterances {
+			utteranceHistory = append([]string(nil), utteranceHistory[len(utteranceHistory)-maxRecentUtterances:]...)
 		}
-		s.handleDetectedQuestion(event)
+		historyMu.Unlock()
+		s.classifyCompletedUtterance(assembled.Text, recent)
 	}, func(state, message string) {
 		fields := map[string]any{"state": state}
 		if message != "" {
