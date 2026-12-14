@@ -1,6 +1,6 @@
 # ADR-0007: Select Deepgram Nova-3 Multilingual for the first streaming STT adapter
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0015](0015-flux-conversational-stt-pipeline.md)
 - **Date:** 2026-12-13
 - **Deciders:** Project maintainers
 - **Related:** [ADR-0005](0005-go-audio-engine-lifecycle.md), [ADR-0006](0006-go-streaming-transcription-pipeline.md)
