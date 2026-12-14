@@ -444,9 +444,7 @@ const llmRequestInterval = 3 * time.Second
 
 const classificationRequestInterval = 1500 * time.Millisecond
 const classificationTimeout = 15 * time.Second
-const maxRecentUtterances = 5
-
-func (s *AppService) classifyCompletedUtterance(utterance string, recent []string) {
+func (s *AppService) classifyStableSegment(utterance string, recent []string) {
 	s.mu.Lock()
 	if !s.llmEnabled || s.llmProvider == nil || s.ctx == nil {
 		reason := "llm_disabled"
@@ -477,11 +475,11 @@ func (s *AppService) classifyCompletedUtterance(utterance string, recent []strin
 	s.publishLLMStatus()
 	s.recordDiagnostic("question_classification_request_prepared", map[string]any{
 		"generation":generation,"provider":status.Provider,"model":status.Model,
-		"utterance":utterance,"recent_context":recent,"context_utterances":len(recent),
+		"utterance":utterance,"input_kind":"stable_final_segment","recent_context":recent,"context_segments":len(recent),
 	})
 	s.recordDiagnostic("question_classification_request_started", map[string]any{
 		"generation":generation,"provider":status.Provider,"model":status.Model,
-		"utterance":utterance,"context_utterances":len(recent),
+		"utterance":utterance,"input_kind":"stable_final_segment","context_segments":len(recent),
 	})
 	go func() {
 		started := time.Now()
@@ -517,10 +515,10 @@ func (s *AppService) classifyCompletedUtterance(utterance string, recent []strin
 		}
 		s.recordDiagnostic("question_detection",map[string]any{
 			"detected":result.Kind==llm.ClassificationCandidateQuestion,
-			"reason":result.Kind,"text":utterance,"detector":"llm_semantic_classifier",
+			"reason":result.Kind,"text":utterance,"question":result.Question,"detector":"llm_semantic_classifier",
 		})
 		if result.Kind != llm.ClassificationCandidateQuestion { return }
-		event := QuestionEvent{Source:"system",Text:utterance,Reason:"llm_semantic_classifier"}
+		event := QuestionEvent{Source:"system",Text:result.Question,Reason:"llm_semantic_classifier"}
 		s.recordDiagnostic("question_event_emitted",map[string]any{"text":event.Text,"reason":event.Reason})
 		if app != nil { app.Event.Emit("question:detected",event) }
 		s.handleDetectedQuestion(event)
@@ -829,7 +827,7 @@ func (s *AppService) StartTranscription() error {
 				"speech_final": result.SpeechFinal,
 				"recent_context_segments": len(recent),
 			})
-			s.classifyCompletedUtterance(segment, recent)
+			s.classifyStableSegment(segment, recent)
 		}
 		assembled, complete := detector.AddDetailed(result.Text, result.IsFinal, result.SpeechFinal)
 		if complete && assembled.Text != "" {
