@@ -124,7 +124,6 @@ func ParseInterviewResponse(raw string) (InterviewResponse, error) {
 		return InterviewResponse{}, errors.New("candidate question is missing")
 	}
 	result.Question = strings.TrimSpace(strings.TrimPrefix(lines[1], "QUESTION: "))
-	if p.question == "" || !strings.Contains(p.currentTurn, p.question) { return }
 	answerIndex := strings.Index(raw, "ANSWER:")
 	if result.Question == "" || answerIndex < 0 {
 		return InterviewResponse{}, errors.New("candidate question or answer is empty")
