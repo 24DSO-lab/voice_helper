@@ -48,6 +48,9 @@ const {
   interviewError,
   interviewRunning,
   diagnosticLogStatus,
+  screenCaptureProtectionEnabled,
+  isSavingScreenCaptureProtection,
+  screenCaptureProtectionError,
 } = storeToRefs(appStore);
 const stateLabels: Record<string, string> = {
   stopped: "Остановлен",
@@ -146,6 +149,7 @@ onMounted(() => {
   void appStore.refreshDiagnosticLogStatus();
   void appStore.refreshLLMStatus();
   void appStore.refreshProviderSettings();
+  void appStore.refreshScreenCaptureProtection();
   void appStore.refreshCandidateProfile();
 });
 
@@ -221,7 +225,21 @@ onUnmounted(() => {
       </section>
     </template>
     <template v-if="activeTab === 'settings'">
-    <section v-if="activeTab === 'settings'" class="mt-6 rounded-2xl border border-white/10 bg-slate-900/60 p-5" aria-label="Настройки провайдеров">
+    <section class="mt-6 rounded-2xl border border-white/10 bg-slate-900/60 p-5" aria-label="Защита окна от захвата экрана">
+      <div class="flex items-start justify-between gap-4">
+        <div class="space-y-2">
+          <h2 class="text-sm font-semibold text-slate-100">Защита окна от захвата экрана</h2>
+          <p class="text-xs leading-5 text-slate-400">Окно останется видимым на твоём мониторе. Windows будет исключать его из поддерживаемых режимов демонстрации и записи экрана.</p>
+          <p class="text-xs leading-5 text-slate-500">Работает не во всех приложениях и способах захвата. Не заменяет соблюдение правил собеседования и демонстрации экрана.</p>
+        </div>
+        <label class="flex shrink-0 items-center gap-2 text-xs text-slate-300">
+          <input type="checkbox" class="accent-blue-400" :checked="screenCaptureProtectionEnabled" :disabled="isSavingScreenCaptureProtection" @change="appStore.setScreenCaptureProtection(!screenCaptureProtectionEnabled)" />
+          {{ isSavingScreenCaptureProtection ? "..." : screenCaptureProtectionEnabled ? "Включена" : "Выключена" }}
+        </label>
+      </div>
+      <p v-if="screenCaptureProtectionError" class="mt-3 text-xs text-rose-300" role="alert">{{ screenCaptureProtectionError }}</p>
+    </section>
+    <section v-if="activeTab === 'settings'" class="mt-4 rounded-2xl border border-white/10 bg-slate-900/60 p-5" aria-label="Настройки провайдеров">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-sm font-semibold text-slate-100">Настройки провайдеров</h2>
