@@ -1,6 +1,6 @@
 # ADR-0013: Use LLM semantic classification for interview-question detection
 
-- **Status:** In Progress
+- **Status:** Accepted
 - **Date:** 2026-12-14
 - **Deciders:** Project maintainers
 - **Related:** [ADR-0006](0006-go-streaming-transcription-pipeline.md), [ADR-0008](0008-system-audio-only-stt.md), [ADR-0009](0009-potential-question-detection.md), [ADR-0010](0010-openai-compatible-llm-api.md), [ADR-0012](0012-provider-settings-and-credentials.md)
@@ -9,9 +9,9 @@
 
 The current question detector uses deterministic Russian-language rules such as terminal question punctuation, interrogative words near the beginning of an utterance, and a small set of interview-prompt openings. Real spoken questions often contain lead-ins, multiple sentences, indirect phrasing, or missing punctuation. A growing phrase list cannot reliably distinguish a question from a statement that merely contains similar words.
 
-The application needs to identify whether a completed spoken utterance requires a response from the candidate, using the meaning of the utterance and the surrounding dialogue. The decision must remain independent of any specific LLM vendor and must not claim certainty about speaker identity based only on the system-audio source.
+The application needs to identify whether stable portions of spoken dialogue contain a question requiring a response from the candidate, using meaning and surrounding dialogue. Waiting for a complete speech boundary can add several seconds or never happen during continuous speech. The decision must remain independent of any specific LLM vendor and must not claim certainty about speaker identity based only on the system-audio source.
 
-The existing pipeline already assembles finalized Deepgram segments into utterances and the application already has a provider-neutral OpenAI-compatible LLM interface. The classifier can reuse that provider boundary while remaining a separate logical stage from hint generation.
+The pipeline receives stable Deepgram final segments before the speech boundary (`speech_final`). The application has a provider-neutral OpenAI-compatible LLM interface. The classifier reuses that provider boundary while remaining a separate logical stage from hint generation.
 
 ## Options considered
 
@@ -31,7 +31,7 @@ Keep deterministic processing only for transcript mechanics and request safety:
 - suppress duplicate utterances;
 - bound request size and frequency, apply timeouts, and cancel stale work.
 
-For each completed utterance, call the configured provider-neutral LLM classifier when LLM hints are explicitly enabled by the user. The classifier receives the complete current utterance and a bounded amount of recent dialogue context. It does not receive raw audio, microphone audio, the candidate profile, or the full transcript archive.
+For each stable final segment, call the configured provider-neutral LLM classifier when LLM hints are explicitly enabled by the user. The classifier receives the current segment and a bounded amount of recent dialogue context. LLM generation is enabled before STT starts to avoid losing the first segment to a startup race. It does not receive raw audio, microphone audio, the candidate profile, or the full transcript archive.
 
 The classifier must return a small structured result that distinguishes at least:
 - a question requiring a candidate response;
