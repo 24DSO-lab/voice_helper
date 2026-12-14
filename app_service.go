@@ -475,6 +475,10 @@ func (s *AppService) classifyCompletedUtterance(utterance string, recent []strin
 	s.mu.Unlock()
 	if oldCancel != nil { oldCancel() }
 	s.publishLLMStatus()
+	s.recordDiagnostic("question_classification_request_prepared", map[string]any{
+		"generation":generation,"provider":status.Provider,"model":status.Model,
+		"utterance":utterance,"recent_context":recent,"context_utterances":len(recent),
+	})
 	s.recordDiagnostic("question_classification_request_started", map[string]any{
 		"generation":generation,"provider":status.Provider,"model":status.Model,
 		"utterance":utterance,"context_utterances":len(recent),
