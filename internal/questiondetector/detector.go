@@ -13,7 +13,8 @@ type Question struct {
 }
 
 // Detector assembles Deepgram final segments into utterances and applies
-// lightweight, deterministic question heuristics.
+// lightweight, deterministic question heuristics. The detailed result exposes
+// every completed utterance so the caller can diagnose rejected detections.
 type Detector struct {
 	pending []string
 	lastKey string
@@ -21,37 +22,59 @@ type Detector struct {
 
 func New() *Detector { return &Detector{} }
 
+// UtteranceResult describes a completed utterance and the detector's decision.
+// A nil Question means the utterance was not accepted by the current rules.
+type UtteranceResult struct {
+	Text         string
+	SegmentCount int
+	Duplicate    bool
+	Question     *Question
+}
+
 // Add accepts only finalized segments. A completed utterance is evaluated
 // when speechFinal is true; interim hypotheses never trigger detections.
 func (d *Detector) Add(text string, isFinal, speechFinal bool) (Question, bool) {
-	if !isFinal {
+	result, complete := d.AddDetailed(text, isFinal, speechFinal)
+	if !complete || result.Question == nil {
 		return Question{}, false
+	}
+	return *result.Question, true
+}
+
+// AddDetailed returns every completed utterance, including those rejected by
+// the lexical detector, so callers can log the exact assembly and decision.
+func (d *Detector) AddDetailed(text string, isFinal, speechFinal bool) (UtteranceResult, bool) {
+	if !isFinal {
+		return UtteranceResult{}, false
 	}
 	text = strings.TrimSpace(text)
 	if text != "" {
 		d.pending = append(d.pending, text)
 	}
 	if !speechFinal {
-		return Question{}, false
+		return UtteranceResult{}, false
 	}
 
+	segmentCount := len(d.pending)
 	utterance := strings.TrimSpace(strings.Join(d.pending, " "))
 	d.pending = d.pending[:0]
 	if utterance == "" {
-		return Question{}, false
+		return UtteranceResult{}, true
 	}
 
+	result := UtteranceResult{Text: utterance, SegmentCount: segmentCount}
 	key := normalize(utterance)
 	if key == d.lastKey {
-		return Question{}, false
+		result.Duplicate = true
+		return result, true
 	}
 	d.lastKey = key
 
 	reason, ok := classify(utterance)
-	if !ok {
-		return Question{}, false
+	if ok {
+		result.Question = &Question{Text: utterance, Reason: reason}
 	}
-	return Question{Text: utterance, Reason: reason}, true
+	return result, true
 }
 
 func classify(text string) (string, bool) {
