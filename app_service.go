@@ -475,18 +475,19 @@ func (s *AppService) handleDetectedQuestion(question QuestionEvent) {
 		return
 	}
 	requestBytes, _ := json.Marshal(messages)
-	s.recordDiagnostic("llm_hint_request_started", map[string]any{
+	s.recordDiagnostic("llm_hint_request_prepared", map[string]any{
 		"generation": generation,
 		"provider": status.Provider,
 		"model": status.Model,
 		"question": question.Text,
 		"messages": diagnosticMessages(messages, candidate),
-		"request_bytes": len(requestBytes),
+		"messages_bytes": len(requestBytes),
 		"resume_context_chars": len([]rune(strings.TrimSpace(candidate.ResumeText))),
 		"vacancy_context_chars": len([]rune(strings.TrimSpace(candidate.VacancyText))),
 	})
-	started := time.Now()
 	go func() {
+		started := time.Now()
+		s.recordDiagnostic("llm_hint_request_started", map[string]any{"generation": generation})
 		hint, requestErr := provider.Complete(ctx, messages)
 		fields := map[string]any{
 			"generation": generation,
@@ -506,6 +507,7 @@ func (s *AppService) finishLLMGeneration(generation uint64, question, hint strin
 	s.mu.Lock()
 	if generation != s.llmGeneration || !s.llmEnabled {
 		s.mu.Unlock()
+		s.recordDiagnostic("llm_hint_result_ignored", map[string]any{"generation": generation, "reason": "stale_or_disabled"})
 		return
 	}
 	if s.llmCancel != nil {
@@ -523,6 +525,7 @@ func (s *AppService) finishLLMGeneration(generation uint64, question, hint strin
 	s.mu.Unlock()
 	if app != nil && err == nil {
 		app.Event.Emit("llm:hint", LLMHintEvent{Question: question, Text: hint})
+		s.recordDiagnostic("llm_hint_delivered", map[string]any{"question": question, "response_chars": len([]rune(hint))})
 	}
 	if app != nil {
 		app.Event.Emit("llm:status", status)
@@ -685,6 +688,12 @@ func (s *AppService) StartTranscription() error {
 		"endpointing_ms": endpointing,
 		"system_sample_rate": snapshot.System.SampleRate,
 		"system_channels": snapshot.System.Channels,
+		"system_format": snapshot.System.Format,
+		"system_buffer_ms": snapshot.System.BufferMillis,
+		"system_state": snapshot.System.State,
+		"microphone_state": snapshot.Microphone.State,
+		"microphone_sample_rate": snapshot.Microphone.SampleRate,
+		"microphone_channels": snapshot.Microphone.Channels,
 		"microphone_is_local_only": true,
 	})
 	session := transcription.NewSystemSession(systemFrames, transcription.DeepgramConfig{
@@ -697,6 +706,7 @@ func (s *AppService) StartTranscription() error {
 			"speech_final": result.SpeechFinal,
 			"start_seconds": result.Start,
 			"duration_seconds": result.Duration,
+			"speaker_identity": "unknown",
 		})
 		s.mu.RLock()
 		app := s.app
@@ -722,6 +732,7 @@ func (s *AppService) StartTranscription() error {
 			"text": assembled.Text,
 			"segment_count": assembled.SegmentCount,
 			"duplicate": assembled.Duplicate,
+			"speaker_identity": "unknown",
 		})
 		s.recordDiagnostic("question_detection", map[string]any{
 			"detected": detected,
