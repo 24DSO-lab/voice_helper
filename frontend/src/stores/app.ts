@@ -190,7 +190,7 @@ export const useAppStore = defineStore("app", () => {
   const llmError = ref("");
   const providerSettings = ref<ProviderSettings>({
     deepgramEndpointing: 5000, deepgramAPIKeyConfigured: false,
-    llmBaseUrl: "", llmModel: "", llmTimeout: "30s", llmMaxTokens: 256,
+    llmBaseUrl: "", llmModel: "", llmTimeout: "30s", llmMaxTokens: 1024,
     llmTemperature: 0.2, llmAllowInsecureLocalHttp: false, llmApiKeyConfigured: false,
   });
   const deepgramAPIKeyInput = ref("");
