@@ -103,6 +103,48 @@ func TestSystemSessionSendsOnlySystemFrames(t *testing.T) {
 	}
 }
 
+func TestSystemSessionBatchesAudioInto80MillisecondChunks(t *testing.T) {
+	frames := make(chan audio.Frame, 8)
+	for i := 0; i < 8; i++ {
+		frames <- audio.Frame{
+			Source: audio.SourceSystem, SampleRate: 48000, Channels: 2,
+			Data: stereoPCM(make([]float32, 480), make([]float32, 480)),
+		}
+	}
+	close(frames)
+
+	connection := newFakeStreamConnection()
+	states := make(chan string, 3)
+	session := newSystemSession(frames, DeepgramConfig{APIKey: "test"}, func(context.Context, DeepgramConfig) (streamConnection, error) {
+		return connection, nil
+	}, nil, func(state, _ string) { states <- state })
+	if err := session.Start(context.Background()); err != nil { t.Fatal(err) }
+	select {
+	case state := <-states:
+		if state != "connecting" { t.Fatalf("first state = %q, want connecting", state) }
+	case <-time.After(time.Second): t.Fatal("timed out waiting for connecting state")
+	}
+	select {
+	case state := <-states:
+		if state != "active" { t.Fatalf("second state = %q, want active", state) }
+	case <-time.After(time.Second): t.Fatal("timed out waiting for active state")
+	}
+	select {
+	case state := <-states:
+		if state != "stopped" { t.Fatalf("terminal state = %q, want stopped", state) }
+	case <-time.After(time.Second): t.Fatal("timed out waiting for stopped state")
+	}
+
+	connection.mu.Lock()
+	defer connection.mu.Unlock()
+	if len(connection.sent) != 1 {
+		t.Fatalf("sent %d chunks, want one 80ms chunk", len(connection.sent))
+	}
+	if len(connection.sent[0]) != fluxAudioChunkBytes {
+		t.Fatalf("chunk size = %d bytes, want %d", len(connection.sent[0]), fluxAudioChunkBytes)
+	}
+}
+
 func TestSystemSessionRequiresAPIKey(t *testing.T) {
 	session := newSystemSession(make(chan audio.Frame), DeepgramConfig{}, func(context.Context, DeepgramConfig) (streamConnection, error) {
 		t.Fatal("connection factory must not be called without an API key")
