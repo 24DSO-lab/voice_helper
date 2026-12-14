@@ -264,7 +264,7 @@ func TestDiagnosticMessagesRedactTruncatedCandidateProfile(t *testing.T) {
 		t.Fatalf("BuildHintMessages() error = %v", err)
 	}
 	logged := diagnosticMessages(messages, candidate)
-	content := logged[0]["content"]
+	content := logged[1]["content"]
 	if strings.Contains(content, strings.Repeat("R", 100)) || strings.Contains(content, strings.Repeat("V", 100)) {
 		t.Fatal("truncated candidate profile leaked into diagnostic messages")
 	}
