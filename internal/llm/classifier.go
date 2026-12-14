@@ -58,9 +58,12 @@ func ClassifyInterviewUtterance(ctx context.Context, provider Provider, utteranc
  if result.Kind==ClassificationCandidateQuestion {
   result.Question = strings.TrimSpace(result.Question)
   if result.Question=="" { return UtteranceClassification{},errors.New("candidate question is empty") }
-  // Accept only a verbatim extract from the current stable segment. If the
-  // model quotes prior context or paraphrases, fall back to the source segment.
-  if !strings.Contains(utterance, result.Question) { result.Question = utterance }
+  // Accept a verbatim extract that includes the current stable segment. This
+  // supports questions split across Deepgram segments without reusing a prior
+  // question when the current segment is unrelated.
+  if !strings.Contains(result.Question, utterance) && !strings.Contains(utterance, result.Question) {
+   result.Question = utterance
+  }
  } else { result.Question="" }
  return result,nil
 }
