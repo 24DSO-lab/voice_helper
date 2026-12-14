@@ -182,7 +182,6 @@ export const useAppStore = defineStore("app", () => {
   const transcript = ref<TranscriptEvent[]>([]);
   const detectedQuestions = ref<QuestionEvent[]>([]);
   const llmHints = ref<LLMHintEvent[]>([]);
-  const activeHintGeneration = ref(0);
   const candidateProfile = ref<CandidateProfile>({ resumeText: "", vacancyText: "" });
   const isLoadingProfile = ref(false);
   const isSavingProfile = ref(false);
@@ -375,7 +374,6 @@ export const useAppStore = defineStore("app", () => {
       };
       llmHints.value.unshift(current);
       if (llmHints.value.length > 30) llmHints.value.pop();
-      activeHintGeneration.value = hint.generation;
       return;
     }
 
