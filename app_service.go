@@ -524,7 +524,6 @@ func (s *AppService) handleCompletedTurnWithExclusions(turn string, recent, excl
 	status := s.llmStatus
 	s.llmStatus.State = "generating"
 	s.llmStatus.Error = ""
-	app := s.app
 	s.mu.Unlock()
 
 	if oldCancel != nil {
@@ -617,107 +616,6 @@ func (s *AppService) claimFluxTurn(index int) bool {
 	s.lastFluxTurnIndex = index
 	s.hasFluxTurnIndex = true
 	return true
-}
-
-func (s *AppService) handleCompletedTurn(turn string, recent []string) {
-	s.mu.Lock()
-	if !s.llmEnabled || s.llmProvider == nil || s.ctx == nil {
-		reason := "llm_disabled"
-		if s.llmEnabled && s.llmProvider == nil { reason = "provider_unavailable" }
-		s.mu.Unlock()
-		s.recordDiagnostic("llm_interview_turn_skipped", map[string]any{"reason":reason,"turn":turn})
-		return
-	}
-	oldCancel := s.llmCancel
-	oldGeneration := s.llmGeneration
-	s.llmGeneration++
-	generation := s.llmGeneration
-	ctx, cancel := context.WithTimeout(s.ctx, interviewTurnTimeout)
-	s.llmCancel = cancel
-	provider := s.llmProvider
-	status := s.llmStatus
-	s.llmStatus.State = "generating"
-	s.llmStatus.Error = ""
-	app := s.app
-	s.mu.Unlock()
-
-	if oldCancel != nil {
-		oldCancel()
-		s.recordDiagnostic("llm_interview_turn_cancelled", map[string]any{"generation":oldGeneration,"reason":"superseded_by_new_turn"})
-	}
-	if app != nil {
-		app.Event.Emit("question:reset", nil)
-		app.Event.Emit("llm:hint", LLMHintEvent{Generation:generation, Reset:true})
-	}
-	s.publishLLMStatus()
-
-	candidate := s.candidateProfileForHints()
-	messages, err := llm.BuildInterviewResponseMessages(turn, recent, candidate)
-	if err != nil {
-		s.recordDiagnostic("llm_interview_turn_rejected", map[string]any{"generation":generation,"reason":err.Error()})
-		s.finishInterviewTurn(generation, llm.InterviewResponse{}, err)
-		return
-	}
-	requestBytes, _ := json.Marshal(messages)
-	s.recordDiagnostic("llm_interview_turn_request_prepared", map[string]any{
-		"generation":generation,"provider":status.Provider,"model":status.Model,
-		"turn":turn,"context_segments":len(recent),"messages":diagnosticMessages(messages,candidate),
-		"messages_bytes":len(requestBytes),
-		"resume_context_chars":len([]rune(strings.TrimSpace(candidate.ResumeText))),
-		"vacancy_context_chars":len([]rune(strings.TrimSpace(candidate.VacancyText))),
-	})
-
-	go func() {
-		started := time.Now()
-		s.recordDiagnostic("llm_interview_turn_request_started", map[string]any{"generation":generation})
-		question := ""
-		firstAnswerDelta := false
-		result, requestErr := llm.StreamInterviewResponse(ctx, provider, messages, turn,
-			func(value string) {
-				question = value
-				s.mu.RLock()
-				current := generation == s.llmGeneration && s.llmEnabled
-				currentApp := s.app
-				s.mu.RUnlock()
-				if !current { return }
-				event := QuestionEvent{Source:"system",Text:value,Reason:"llm_semantic_classifier"}
-				if currentApp != nil { currentApp.Event.Emit("question:detected",event) }
-				s.recordDiagnostic("question_event_emitted",map[string]any{"generation":generation,"text":value,"reason":"llm_semantic_classifier"})
-			},
-			func(delta string) {
-				if delta == "" { return }
-				if !firstAnswerDelta {
-					firstAnswerDelta = true
-					s.recordDiagnostic("llm_interview_turn_first_token",map[string]any{
-						"generation":generation,"duration_ms":time.Since(started).Milliseconds(),
-					})
-				}
-				s.mu.RLock()
-				current := generation == s.llmGeneration && s.llmEnabled
-				currentApp := s.app
-				s.mu.RUnlock()
-				if current && currentApp != nil {
-					currentApp.Event.Emit("llm:hint",LLMHintEvent{Generation:generation,Question:question,Text:delta})
-				}
-			},
-		)
-		cancel()
-		fields := map[string]any{
-			"generation":generation,"duration_ms":time.Since(started).Milliseconds(),
-			"success":requestErr==nil,"classification":result.Classification,
-			"question":result.Question,"answer_chars":len([]rune(result.Answer)),
-		}
-		if requestErr != nil { fields["error"] = requestErr.Error() }
-		s.recordDiagnostic("llm_interview_turn_request_finished",fields)
-		if requestErr == nil {
-			s.recordDiagnostic("question_detection",map[string]any{
-				"detected":result.Classification==llm.ClassificationCandidateQuestion,
-				"reason":result.Classification,"question":result.Question,
-				"detector":"single_call_llm_interview_response","generation":generation,
-			})
-		}
-		s.finishInterviewTurn(generation,result,requestErr)
-	}()
 }
 
 func (s *AppService) updateFluxTurnSnapshot(result transcription.TranscriptResult, recent []string) {
