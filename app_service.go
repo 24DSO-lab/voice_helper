@@ -48,6 +48,7 @@ type AppService struct {
 	fluxAnalysisActive bool
 	fluxActiveTurnIndex int
 	fluxActiveSnapshot string
+	fluxActiveRevision uint64
 	diagnosticLogger *diagnostics.Logger
 	diagnosticLogPath string
 	diagnosticLogError string
@@ -138,6 +139,7 @@ type fluxTurnSnapshot struct {
 	lastAttemptText string
 	processedQuestions []string
 	needsNextQuestion bool
+	revision uint64
 	}
 
 const (
@@ -629,6 +631,7 @@ func (s *AppService) updateFluxTurnSnapshot(result transcription.TranscriptResul
 	snapshotChanged := state.text != nextText
 	state.text = nextText
 	if recent != nil { state.recent = append([]string(nil), recent...) }
+	if snapshotChanged || result.Event == "TurnResumed" { state.revision++ }
 	if result.Event == "TurnResumed" {
 		state.needsNextQuestion = true
 	}
@@ -670,6 +673,7 @@ func (s *AppService) updateFluxTurnSnapshot(result transcription.TranscriptResul
 			"turn_index": result.TurnIndex, "generation": invalidatedGeneration,
 			"reason": reason, "request_cancelled": cancel != nil,
 		})
+		s.publishLLMStatus()
 	}
 	if droppedTurn >= 0 {
 		s.recordDiagnostic("flux_question_queue_overflow", map[string]any{"dropped_turn_index":droppedTurn})
@@ -719,6 +723,7 @@ func (s *AppService) processNextFluxTurn() {
 	s.fluxAnalysisActive = true
 	s.fluxActiveTurnIndex = selected.index
 	s.fluxActiveSnapshot = snapshot
+	s.fluxActiveRevision = selected.revision
 	index := selected.index
 	s.mu.Unlock()
 
@@ -739,12 +744,15 @@ func (s *AppService) finishFluxTurnAnalysis(index int, snapshot string, result l
 	}
 	s.fluxAnalysisActive = false
 	s.fluxActiveSnapshot = ""
+	activeRevision := s.fluxActiveRevision
+	s.fluxActiveRevision = 0
 	state := s.fluxTurns[index]
 	needsNext := false
 	snapshotChanged := false
 	processedCount := 0
 	if state != nil {
-		if requestErr == nil && result.Classification == llm.ClassificationCandidateQuestion && result.Question != "" {
+		snapshotChanged = state.revision != activeRevision
+		if !snapshotChanged && requestErr == nil && result.Classification == llm.ClassificationCandidateQuestion && result.Question != "" {
 			key := normalizeFluxQuestion(result.Question)
 			alreadyProcessed := false
 			for _, existing := range state.processedQuestions {
@@ -755,7 +763,6 @@ func (s *AppService) finishFluxTurnAnalysis(index int, snapshot string, result l
 				state.needsNextQuestion = true
 			}
 		}
-		snapshotChanged = state.text != snapshot
 		needsNext = state.needsNextQuestion || snapshotChanged
 		processedCount = len(state.processedQuestions)
 	}
