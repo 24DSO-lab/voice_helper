@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted } from "vue";
+import { onMounted, onUnmounted, ref } from "vue";
 import { storeToRefs } from "pinia";
 import { Events } from "@wailsio/runtime";
 import {
@@ -14,6 +14,7 @@ import {
 } from "./stores/app";
 
 const appStore = useAppStore();
+const activeTab = ref<"workspace" | "settings">("workspace");
 const {
   backendState,
   backendMessage,
@@ -172,6 +173,12 @@ onUnmounted(() => {
       </div>
     </header>
 
+    <nav class="mt-8 flex gap-2 border-b border-white/10 pb-2" aria-label="Основная навигация">
+      <button type="button" class="rounded-lg px-4 py-2 text-sm font-medium transition" :class="activeTab === 'workspace' ? 'bg-blue-500/15 text-blue-200' : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'" :aria-current="activeTab === 'workspace' ? 'page' : undefined" @click="activeTab = 'workspace'">Рабочее пространство</button>
+      <button type="button" class="rounded-lg px-4 py-2 text-sm font-medium transition" :class="activeTab === 'settings' ? 'bg-blue-500/15 text-blue-200' : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'" :aria-current="activeTab === 'settings' ? 'page' : undefined" @click="activeTab = 'settings'">Настройки</button>
+    </nav>
+
+    <template v-if="activeTab === 'workspace'">
     <section class="mt-14 max-w-3xl">
       <p class="text-xs font-semibold uppercase tracking-[0.24em] text-blue-300">Рабочее пространство</p>
       <h1 class="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
@@ -221,7 +228,9 @@ onUnmounted(() => {
       </p>
     </section>
 
-    <section class="mt-4 rounded-2xl border border-white/10 bg-slate-900/60 p-5" aria-label="Конфигурация языковой модели">
+    </template>
+
+    <section v-if="activeTab === 'settings'" class="mt-6 rounded-2xl border border-white/10 bg-slate-900/60 p-5" aria-label="Настройки провайдеров">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-sm font-semibold text-slate-100">Настройки провайдеров</h2>
@@ -242,14 +251,14 @@ onUnmounted(() => {
           <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-300">Распознавание речи · Deepgram Nova-3</h3>
           <div>
             <label for="deepgram-key" class="mb-1 block text-xs text-slate-400">API-ключ</label>
-            <input id="deepgram-key" v-model="deepgramAPIKeyInput" type="password" autocomplete="new-password" placeholder="Вставь ключ Deepgram" class="w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 outline-none focus:border-blue-400/50" />
+            <input id="deepgram-key" v-model="deepgramAPIKeyInput" type="text" autocomplete="off" spellcheck="false" placeholder="Вставь ключ Deepgram" class="w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 outline-none focus:border-blue-400/50" />
             <p class="mt-1 text-[11px] text-slate-500">{{ providerSettings.deepgramAPIKeyConfigured ? "Ключ сохранён в Windows Credential Manager. Пустое поле оставит его без изменений." : "Ключ ещё не сохранён." }}</p>
           </div>
           <div>
             <label for="deepgram-endpointing" class="mb-1 block text-xs text-slate-400">Пауза для завершения реплики (мс)</label>
             <input id="deepgram-endpointing" v-model.number="providerSettings.deepgramEndpointing" type="number" min="100" max="5000" step="50" class="w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 outline-none focus:border-blue-400/50" />
           </div>
-          <button v-if="providerSettings.deepgramAPIKeyConfigured" type="button" class="text-xs text-rose-300 hover:text-rose-200" @click="appStore.clearProviderCredential('deepgram')">Удалить ключ Deepgram</button>
+          <button v-if="providerSettings.deepgramAPIKeyConfigured" type="button" class="text-xs text-rose-300 hover:text-rose-200" @click="appStore.clearProviderCredential('deepgram')">Очистить сохранённый ключ Deepgram</button>
         </div>
         <div class="space-y-3">
           <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-300">Генерация подсказок · OpenAI-compatible</h3>
@@ -263,7 +272,7 @@ onUnmounted(() => {
           </div>
           <div>
             <label for="llm-key" class="mb-1 block text-xs text-slate-400">API-ключ</label>
-            <input id="llm-key" v-model="llmAPIKeyInput" type="password" autocomplete="new-password" placeholder="Вставь ключ LLM-провайдера" class="w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 outline-none focus:border-blue-400/50" />
+            <input id="llm-key" v-model="llmAPIKeyInput" type="text" autocomplete="off" spellcheck="false" placeholder="Вставь ключ LLM-провайдера" class="w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 outline-none focus:border-blue-400/50" />
             <p class="mt-1 text-[11px] text-slate-500">{{ providerSettings.llmApiKeyConfigured ? "Ключ сохранён в Windows Credential Manager. Пустое поле оставит его без изменений." : "Ключ ещё не сохранён (для локальных серверов может быть не нужен)." }}</p>
           </div>
           <div class="grid grid-cols-3 gap-2">
@@ -284,14 +293,14 @@ onUnmounted(() => {
             <input v-model="providerSettings.llmAllowInsecureLocalHttp" type="checkbox" class="mt-0.5 accent-blue-400" />
             Разрешить HTTP только для локального loopback-адреса (localhost / 127.0.0.1)
           </label>
-          <button v-if="providerSettings.llmApiKeyConfigured" type="button" class="text-xs text-rose-300 hover:text-rose-200" @click="appStore.clearProviderCredential('llm')">Удалить ключ LLM</button>
+          <button v-if="providerSettings.llmApiKeyConfigured" type="button" class="text-xs text-rose-300 hover:text-rose-200" @click="appStore.clearProviderCredential('llm')">Очистить сохранённый ключ LLM</button>
         </div>
       </div>
       <div class="mt-4 flex flex-wrap items-center gap-3">
         <button type="button" class="rounded-lg bg-blue-500 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-400 disabled:opacity-40" :disabled="isLoadingProviderSettings || isSavingProviderSettings" @click="appStore.saveProviderSettings()">
           {{ isSavingProviderSettings ? "Сохранение..." : "Сохранить настройки" }}
         </button>
-        <span class="text-[11px] text-amber-300">Изменения вступят в силу после перезапуска приложения.</span>
+        <span v-if="providerSettingsSaved" class="text-[11px] text-amber-300">Настройки сохранены. Перезапусти приложение, чтобы применить изменения.</span>
         <span v-if="providerSettingsSaved" class="text-[11px] text-emerald-300">Настройки сохранены.</span>
       </div>
       <p class="mt-2 text-[11px] leading-5 text-slate-500">
@@ -324,6 +333,10 @@ onUnmounted(() => {
     </section>
 
 
+    </section>
+    </section>
+
+    <template v-if="activeTab === 'workspace'">
     <section class="mt-4 rounded-2xl border border-white/10 bg-slate-900/60 p-5" aria-label="Профиль кандидата">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -396,6 +409,9 @@ onUnmounted(() => {
       <p v-if="profileError" class="mt-3 text-xs text-rose-300" role="alert">{{ profileError }}</p>
     </section>
 
+    </template>
+
+    <template v-if="activeTab === 'workspace'">
     <section class="mt-4 grid gap-4 md:grid-cols-2" aria-label="Состояние аудиопотоков">
       <article class="rounded-2xl border border-white/10 bg-slate-900/70 p-5">
         <div class="flex items-center justify-between gap-3">
@@ -529,13 +545,17 @@ onUnmounted(() => {
     </section>
 
     <section class="mt-4 rounded-2xl border border-white/10 bg-slate-900/50 p-5" aria-label="Подсказки LLM">
-      <div class="flex items-center justify-between gap-3">
-        <h2 class="text-sm font-semibold text-slate-100">Подсказки к ответам</h2>
-        <span class="text-[11px] text-slate-500">{{ llmHints.length }}</span>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-100">Подсказки к ответам</h2>
+          <p class="mt-1 text-xs text-slate-500">Краткие варианты формулировок. Проверяй их и адаптируй под свой реальный опыт.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-[11px] text-slate-500">{{ llmStatus.enabled ? "LLM включена" : "LLM выключена" }}</span>
+          <button type="button" class="rounded-lg px-3 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40" :class="llmStatus.enabled ? 'border border-white/15 bg-slate-800 text-slate-200 hover:bg-slate-700' : 'bg-blue-500 text-white hover:bg-blue-400'" :disabled="llmStatus.state === 'unconfigured' || llmStatus.state === 'invalid' || isTogglingLLM" @click="appStore.setLLMGenerationEnabled(!llmStatus.enabled)">{{ isTogglingLLM ? "Применение..." : llmStatus.enabled ? "Выключить подсказки" : "Включить подсказки" }}</button>
+        </div>
       </div>
-      <p class="mt-1 text-xs text-slate-500">
-        Краткие варианты формулировок. Проверяй их и адаптируй под свой реальный опыт.
-      </p>
+      <p v-if="llmError || llmStatus.error" class="mt-3 text-xs text-rose-300" role="alert">{{ llmError || llmStatus.error }}</p>
       <div class="mt-4 max-h-80 space-y-3 overflow-y-auto rounded-xl border border-white/10 p-3">
         <p v-if="llmHints.length === 0" class="py-5 text-center text-xs text-slate-500">
           Подсказки появятся после включения LLM и обнаружения потенциального вопроса.
@@ -547,7 +567,9 @@ onUnmounted(() => {
       </div>
     </section>
 
-    <footer class="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5">
+    </template>
+
+    <footer v-if="activeTab === 'workspace'" class="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5">
       <p class="max-w-2xl text-xs leading-5 text-slate-500">
         Аудиозахват запускается только по явному действию пользователя.
       </p>
