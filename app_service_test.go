@@ -378,17 +378,19 @@ func TestFluxSnapshotQueueRetainsLatestTurnWhileLLMIsBusy(t *testing.T) {
 	}, nil)
 
 	service.mu.RLock()
-	defer service.mu.RUnlock()
-	if got := service.fluxTurns[0].text; got != latest {
-		t.Fatalf("latest cumulative snapshot = %q, want %q", got, latest)
-	}
-	if got := service.fluxTurns[1].text; got != "Что такое Pod?" {
-		t.Fatalf("queued next turn = %q, want second turn text", got)
-	}
-	if len(service.fluxTurnOrder) != 2 || service.fluxTurnOrder[0] != 0 || service.fluxTurnOrder[1] != 1 {
-		t.Fatalf("turn order = %v, want [0 1]", service.fluxTurnOrder)
-	}
+	firstText := service.fluxTurns[0].text
+	secondText := service.fluxTurns[1].text
+	order := append([]int(nil), service.fluxTurnOrder...)
 	service.mu.RUnlock()
+	if firstText != latest {
+		t.Fatalf("latest cumulative snapshot = %q, want %q", firstText, latest)
+	}
+	if secondText != "Что такое Pod?" {
+		t.Fatalf("queued next turn = %q, want second turn text", secondText)
+	}
+	if len(order) != 2 || order[0] != 0 || order[1] != 1 {
+		t.Fatalf("turn order = %v, want [0 1]", order)
+	}
 	_ = service.DisableLLMGeneration()
 }
 
