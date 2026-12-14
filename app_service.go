@@ -782,12 +782,12 @@ func (s *AppService) StartTranscription() error {
 		}
 		segment, recent, stable := detector.AddFinalSegment(result.Text, result.IsFinal, result.Start)
 		if stable {
-			s.recordDiagnostic("transcript_segment_ready_for_classification", map[string]any{
+			s.recordDiagnostic("flux_turn_ready_for_llm", map[string]any{
 				"text": segment,
 				"start_seconds": result.Start,
 				"duration_seconds": result.Duration,
 				"speech_final": result.SpeechFinal,
-				"recent_context_segments": len(recent),
+				"recent_context_turns": len(recent),
 			})
 			s.handleCompletedTurn(segment, recent)
 		}
