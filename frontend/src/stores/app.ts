@@ -419,6 +419,29 @@ export const useAppStore = defineStore("app", () => {
   }
 
 
+  async function waitForSystemAudio(timeoutMs = 15000): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const status = normalizeAudioStatus(
+        await AppService.GetAudioStatus() as unknown as BackendAudioStatus,
+      );
+      audioStatus.value = status;
+
+      if (status.system.state === "active") return;
+      if (status.system.state === "failed") {
+        throw new Error(status.system.lastError || "Не удалось запустить системный аудиопоток");
+      }
+      if (!status.running) {
+        throw new Error(status.system.lastError || "Захват аудио остановился во время запуска");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    throw new Error(
+      audioStatus.value.system.lastError ||
+      "Не удалось дождаться запуска системного аудиопотока за 15 секунд",
+    );
+  }
+
   async function startInterview(): Promise<void> {
     if (isInterviewStarting.value || isInterviewStopping.value || interviewRunning.value) return;
     isInterviewStarting.value = true;
@@ -429,11 +452,10 @@ export const useAppStore = defineStore("app", () => {
     try {
       if (!audioStatus.value.running) {
         await AppService.StartAudioCapture();
-        await refreshAudioStatus();
       }
-      if (!audioStatus.value.running || audioStatus.value.system.state !== "active") {
-        throw new Error(audioError.value || audioStatus.value.system.lastError || "Не удалось запустить системный аудиопоток");
-      }
+      // WASAPI workers start asynchronously; StartAudioCapture only confirms
+      // that the engine was launched, not that the system stream is active.
+      await waitForSystemAudio();
 
       if (transcriptionStatus.value.state !== "active" && transcriptionStatus.value.state !== "connecting") {
         await AppService.StartTranscription();
