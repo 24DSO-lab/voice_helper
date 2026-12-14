@@ -526,7 +526,7 @@ onUnmounted(() => {
         <p v-if="transcriptionError" class="mt-3 text-xs text-rose-300" role="alert">{{ transcriptionError }}</p>
         <div class="mt-4 max-h-56 space-y-3 overflow-y-auto rounded-xl border border-white/10 p-3">
           <p v-if="transcript.length === 0" class="py-5 text-center text-xs text-slate-500">
-            Здесь появится распознанная речь интервьюера.
+            Здесь появится распознанная речь из системного аудио.
           </p>
           <p
             v-for="(item, index) in transcript"
