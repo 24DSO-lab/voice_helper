@@ -849,8 +849,7 @@ func (s *AppService) publishAudioStatus(snapshot audio.Snapshot) {
 		systemState != s.diagnosticSystemAudioState ||
 		microphoneState != s.diagnosticMicrophoneState ||
 		snapshot.System.LastError != s.diagnosticSystemAudioError ||
-		snapshot.Microphone.LastError != s.diagnosticMicrophoneError
-	)
+		snapshot.Microphone.LastError != s.diagnosticMicrophoneError)
 	if logActive {
 		s.diagnosticSystemAudioState = systemState
 		s.diagnosticMicrophoneState = microphoneState
