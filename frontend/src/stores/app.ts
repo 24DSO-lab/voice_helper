@@ -482,6 +482,15 @@ export const useAppStore = defineStore("app", () => {
   async function startInterview(): Promise<void> {
     if (isInterviewStarting.value || isInterviewStopping.value || interviewRunning.value) return;
     isInterviewStarting.value = true;
+    const pressedAtUTC = new Date().toISOString();
+    try {
+      const diagnosticService = AppService as unknown as {
+        RecordInterviewButtonAction: (action: string, timestamp: string) => Promise<void>;
+      };
+      await diagnosticService.RecordInterviewButtonAction("start", pressedAtUTC);
+    } catch {
+      // Diagnostic logging must never block interview startup.
+    }
     interviewError.value = "";
     audioError.value = "";
     transcriptionError.value = "";
@@ -537,6 +546,15 @@ export const useAppStore = defineStore("app", () => {
   async function stopInterview(): Promise<void> {
     if (isInterviewStarting.value || isInterviewStopping.value) return;
     isInterviewStopping.value = true;
+    const pressedAtUTC = new Date().toISOString();
+    try {
+      const diagnosticService = AppService as unknown as {
+        RecordInterviewButtonAction: (action: string, timestamp: string) => Promise<void>;
+      };
+      await diagnosticService.RecordInterviewButtonAction("stop", pressedAtUTC);
+    } catch {
+      // Diagnostic logging must never block interview shutdown.
+    }
     interviewError.value = "";
     try {
       // StopTranscription disables LLM and cancels any in-flight generation.
