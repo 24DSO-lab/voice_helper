@@ -13,6 +13,7 @@ import (
 	"github.com/24dso-lab/voice_helper/internal/llm"
 	"github.com/24dso-lab/voice_helper/internal/profile"
 	"github.com/24dso-lab/voice_helper/internal/storage"
+	"github.com/24dso-lab/voice_helper/internal/transcription"
 )
 
 func TestAppServiceGetRuntimeStatus(t *testing.T) {
@@ -350,4 +351,70 @@ func TestClaimFluxTurnDeduplicatesTurnIndexes(t *testing.T) {
 	if service.claimFluxTurn(1) { t.Fatal("duplicate turn index should be rejected") }
 	if service.claimFluxTurn(0) { t.Fatal("out-of-order turn index should be rejected") }
 	if !service.claimFluxTurn(2) { t.Fatal("next turn index should be accepted") }
+}
+
+
+func TestFluxSnapshotQueueRetainsLatestTurnWhileLLMIsBusy(t *testing.T) {
+	provider := &blockingHintProvider{calls:make(chan []llm.Message, 2), contexts:make(chan context.Context, 2)}
+	service := newLLMTestService(provider)
+	if err := service.EnableLLMGeneration(); err != nil { t.Fatal(err) }
+
+	service.updateFluxTurnSnapshot(transcription.TranscriptResult{
+		Event:"Update", TurnIndex:0, Text:"Что такое Kubernetes?",
+	}, nil)
+	service.mu.Lock()
+	if service.fluxAnalysisTimer != nil { service.fluxAnalysisTimer.Stop(); service.fluxAnalysisTimer = nil }
+	service.fluxAnalysisActive = true
+	service.fluxActiveTurnIndex = 0
+	service.fluxActiveSnapshot = "Что такое Kubernetes?"
+	service.mu.Unlock()
+
+	latest := "Что такое Kubernetes? И из каких компонентов состоит кластер?"
+	service.updateFluxTurnSnapshot(transcription.TranscriptResult{
+		Event:"Update", TurnIndex:0, Text:latest,
+	}, nil)
+	service.updateFluxTurnSnapshot(transcription.TranscriptResult{
+		Event:"Update", TurnIndex:1, Text:"Что такое Pod?",
+	}, nil)
+
+	service.mu.RLock()
+	defer service.mu.RUnlock()
+	if got := service.fluxTurns[0].text; got != latest {
+		t.Fatalf("latest cumulative snapshot = %q, want %q", got, latest)
+	}
+	if got := service.fluxTurns[1].text; got != "Что такое Pod?" {
+		t.Fatalf("queued next turn = %q, want second turn text", got)
+	}
+	if len(service.fluxTurnOrder) != 2 || service.fluxTurnOrder[0] != 0 || service.fluxTurnOrder[1] != 1 {
+		t.Fatalf("turn order = %v, want [0 1]", service.fluxTurnOrder)
+	}
+	service.mu.RUnlock()
+	_ = service.DisableLLMGeneration()
+}
+
+func TestRecordInterviewButtonActionWritesExactTimestamps(t *testing.T) {
+	oldValue, existed := os.LookupEnv("LOCALAPPDATA")
+	if err := os.Setenv("LOCALAPPDATA", t.TempDir()); err != nil { t.Fatal(err) }
+	defer func() {
+		if existed { _ = os.Setenv("LOCALAPPDATA", oldValue) } else { _ = os.Unsetenv("LOCALAPPDATA") }
+	}()
+
+	service := &AppService{}
+	startedAt := "2026-12-14T07:15:12.345Z"
+	stoppedAt := "2026-12-14T07:15:48.901Z"
+	if err := service.RecordInterviewButtonAction("start", startedAt); err != nil { t.Fatal(err) }
+	if err := service.RecordInterviewButtonAction("stop", stoppedAt); err != nil { t.Fatal(err) }
+	path := service.GetDiagnosticLogStatus().Path
+	if path == "" { t.Fatal("diagnostic log path is empty") }
+	service.stopDiagnosticLog("test")
+
+	data, err := os.ReadFile(path)
+	if err != nil { t.Fatal(err) }
+	log := string(data)
+	for _, expected := range []string{
+		"interview_start_button_pressed", "interview_stop_button_pressed",
+		startedAt, stoppedAt, "workspace_button",
+	} {
+		if !strings.Contains(log, expected) { t.Errorf("diagnostic log does not contain %q", expected) }
+	}
 }
