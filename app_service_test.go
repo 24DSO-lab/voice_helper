@@ -226,9 +226,9 @@ func TestDiagnosticMessagesRedactCandidateProfile(t *testing.T) {
 		ResumeText: "Мой секретный опыт работы",
 		VacancyText: "Внутреннее описание вакансии",
 	}
-	messages := []llm.Message{
-		{Role: "system", Content: "system prompt"},
-		{Role: "user", Content: "Вопрос?\nРЕЗЮМЕ:\n" + candidate.ResumeText + "\nВАКАНСИЯ:\n" + candidate.VacancyText},
+	messages, err := llm.BuildHintMessages("Вопрос?", candidate)
+	if err != nil {
+		t.Fatalf("BuildHintMessages() error = %v", err)
 	}
 	logged := diagnosticMessages(messages, candidate)
 	if len(logged) != 2 {
@@ -259,8 +259,9 @@ func TestDiagnosticMessagesRedactTruncatedCandidateProfile(t *testing.T) {
 	resume := strings.Repeat("R", 6100)
 	vacancy := strings.Repeat("V", 4100)
 	candidate := profile.Profile{ResumeText: resume, VacancyText: vacancy}
-	messages := []llm.Message{
-		{Role: "user", Content: "РЕЗЮМЕ:\n" + string([]rune(resume)[:6000]) + "\n[текст сокращён до установленного лимита]\nВАКАНСИЯ:\n" + string([]rune(vacancy)[:4000]) + "\n[текст сокращён до установленного лимита]"},
+	messages, err := llm.BuildHintMessages("Вопрос?", candidate)
+	if err != nil {
+		t.Fatalf("BuildHintMessages() error = %v", err)
 	}
 	logged := diagnosticMessages(messages, candidate)
 	content := logged[0]["content"]
