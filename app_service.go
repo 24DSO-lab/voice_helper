@@ -382,6 +382,7 @@ func (s *AppService) EnableLLMGeneration() error {
 	s.llmStatus.TransmissionEnabled = true
 	s.llmStatus.Error = ""
 	s.mu.Unlock()
+	s.recordDiagnostic("llm_enabled", map[string]any{"provider": s.llmStatus.Provider, "model": s.llmStatus.Model})
 	s.publishLLMStatus()
 	return nil
 }
@@ -403,6 +404,7 @@ func (s *AppService) DisableLLMGeneration() error {
 	if cancel != nil {
 		cancel()
 	}
+	s.recordDiagnostic("llm_disabled", map[string]any{"request_cancelled": cancel != nil})
 	s.publishLLMStatus()
 	return nil
 }
