@@ -326,7 +326,7 @@ func (p *blockingClassifierProvider) Complete(ctx context.Context, messages []ll
 func TestSemanticClassificationRunsOnlyWhenLLMEnabledAndCancelsOnDisable(t *testing.T) {
 	provider := &blockingClassifierProvider{calls: make(chan []llm.Message, 1), contexts: make(chan context.Context, 1)}
 	service := newLLMTestService(provider)
-	service.classifyCompletedUtterance("Твоя задача рассказать, как запрос попадёт в приложение.", nil)
+	service.classifyStableSegment("Твоя задача рассказать, как запрос попадёт в приложение.", nil)
 	select {
 	case <-provider.calls:
 		t.Fatal("classifier called while LLM is disabled")
@@ -335,7 +335,7 @@ func TestSemanticClassificationRunsOnlyWhenLLMEnabledAndCancelsOnDisable(t *test
 	if err := service.EnableLLMGeneration(); err != nil {
 		t.Fatalf("EnableLLMGeneration() error = %v", err)
 	}
-	service.classifyCompletedUtterance("Твоя задача рассказать, как запрос попадёт в приложение.", nil)
+	service.classifyStableSegment("Твоя задача рассказать, как запрос попадёт в приложение.", nil)
 	var request []llm.Message
 	select {
 	case request = <-provider.calls:

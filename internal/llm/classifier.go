@@ -40,7 +40,7 @@ func ClassifyInterviewUtterance(ctx context.Context, provider Provider, utteranc
   "candidate_question — интервьюер просит кандидата ответить, объяснить, рассказать, решить задачу или привести пример; это может быть просьба без вопросительного знака. " +
   "other_question — риторический вопрос или вопрос, не требующий ответа кандидата. statement — утверждение, ответ кандидата или служебная реплика. uncertain — недостаточно контекста. " +
   "Не определяй личность говорящего по источнику аудио и не додумывай содержание. Для candidate_question заполни question цитатой исходной реплики; иначе оставь пустым."
- user := "Последняя завершённая реплика:\n"+utterance
+ user := "Последний стабильный фрагмент речи:\n"+utterance
  if contextBuilder.Len()>0 { user="Предыдущий контекст (только для понимания):\n"+contextBuilder.String()+"\n"+user }
  messages := []Message{{Role:"system",Content:system},{Role:"user",Content:user}}
 	var raw string
@@ -56,8 +56,14 @@ func ClassifyInterviewUtterance(ctx context.Context, provider Provider, utteranc
  if err:=json.Unmarshal([]byte(strings.TrimSpace(raw)),&result); err!=nil { return UtteranceClassification{},errors.New("classifier returned malformed JSON") }
  switch result.Kind { case ClassificationCandidateQuestion,ClassificationOtherQuestion,ClassificationStatement,ClassificationUncertain: default: return UtteranceClassification{},errors.New("classifier returned an unsupported classification") }
  if result.Kind==ClassificationCandidateQuestion {
-  if strings.TrimSpace(result.Question)=="" { return UtteranceClassification{},errors.New("candidate question is empty") }
-  result.Question=utterance
+  result.Question = strings.TrimSpace(result.Question)
+  if result.Question=="" { return UtteranceClassification{},errors.New("candidate question is empty") }
+  // Accept a verbatim extract that includes the current stable segment. This
+  // supports questions split across Deepgram segments without reusing a prior
+  // question when the current segment is unrelated.
+  if !strings.Contains(result.Question, utterance) && !strings.Contains(utterance, result.Question) {
+   result.Question = utterance
+  }
  } else { result.Question="" }
  return result,nil
 }

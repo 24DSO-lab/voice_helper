@@ -470,6 +470,9 @@ export const useAppStore = defineStore("app", () => {
     audioError.value = "";
     transcriptionError.value = "";
     llmError.value = "";
+    transcript.value = [];
+    detectedQuestions.value = [];
+    llmHints.value = [];
     try {
       if (!audioStatus.value.running) {
         await AppService.StartAudioCapture();
@@ -478,15 +481,8 @@ export const useAppStore = defineStore("app", () => {
       // that the engine was launched, not that the system stream is active.
       await waitForSystemAudio();
 
-      if (transcriptionStatus.value.state !== "active" && transcriptionStatus.value.state !== "connecting") {
-        await AppService.StartTranscription();
-        await refreshTranscriptionStatus();
-      }
-      await refreshDiagnosticLogStatus();
-      if (transcriptionStatus.value.state === "failed") {
-        throw new Error(transcriptionError.value || "Не удалось подключить распознавание речи");
-      }
-
+      // Enable classification before STT starts so the first stable transcript
+      // segment cannot race ahead while LLM is still disabled.
       // LLM is best-effort: a missing or unavailable provider must not stop audio/STT.
       try {
         await AppService.EnableLLMGeneration();
@@ -496,6 +492,15 @@ export const useAppStore = defineStore("app", () => {
         llmError.value = message;
         await refreshLLMStatus();
         llmError.value = message;
+      }
+
+      if (transcriptionStatus.value.state !== "active" && transcriptionStatus.value.state !== "connecting") {
+        await AppService.StartTranscription();
+        await refreshTranscriptionStatus();
+      }
+      await refreshDiagnosticLogStatus();
+      if (transcriptionStatus.value.state === "failed") {
+        throw new Error(transcriptionError.value || "Не удалось подключить распознавание речи");
       }
       interviewRunning.value = true;
     } catch (error) {
