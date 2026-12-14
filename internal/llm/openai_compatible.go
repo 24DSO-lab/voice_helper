@@ -123,9 +123,10 @@ func isLoopbackHost(host string) bool {
 type chatCompletionsRequest struct {
 	Model       string    `json:"model"`
 	Messages    []Message `json:"messages"`
-	Temperature float64   `json:"temperature"`
-	MaxTokens   int       `json:"max_tokens"`
-	Stream      bool      `json:"stream,omitempty"`
+	Temperature float64          `json:"temperature"`
+	MaxTokens   int              `json:"max_tokens"`
+	Stream      bool             `json:"stream,omitempty"`
+	ChatTemplateKwargs map[string]bool `json:"chat_template_kwargs,omitempty"`
 }
 
 type chatCompletionsResponse struct {
@@ -138,6 +139,17 @@ type chatCompletionsResponse struct {
 	Usage struct {
 		CompletionTokens int `json:"completion_tokens"`
 	} `json:"usage"`
+}
+
+// chatTemplateKwargs disables Nemotron 3.5's default reasoning mode for
+// this text-only, low-latency interview workflow. NVIDIA documents that
+// reasoning tokens share max_tokens with the visible answer; without this
+// setting the model can exhaust the budget before emitting content.
+func (p *OpenAICompatibleProvider) chatTemplateKwargs() map[string]bool {
+	if strings.HasPrefix(strings.ToLower(p.model), "nvidia/nemotron-3.5-super-vl-120b-a12b") {
+		return map[string]bool{"enable_thinking": false}
+	}
+	return nil
 }
 
 // Complete sends a bounded, non-streaming Chat Completions request.
@@ -172,6 +184,7 @@ func (p *OpenAICompatibleProvider) completeWithMaxTokens(ctx context.Context, me
 	payload, err := json.Marshal(chatCompletionsRequest{
 		Model: p.model, Messages: messages,
 		Temperature: p.temperature, MaxTokens: maxTokens,
+		ChatTemplateKwargs: p.chatTemplateKwargs(),
 	})
 	if err != nil {
 		return "", errors.New("could not encode LLM request")
@@ -250,6 +263,7 @@ func (p *OpenAICompatibleProvider) StreamComplete(ctx context.Context, messages 
 	payload, err := json.Marshal(chatCompletionsRequest{
 		Model:p.model, Messages:messages, Temperature:p.temperature,
 		MaxTokens:p.maxTokens, Stream:true,
+		ChatTemplateKwargs:p.chatTemplateKwargs(),
 	})
 	if err != nil { return errors.New("could not encode LLM request") }
 	if len(payload) > maxRequestBytes { return errors.New("LLM request exceeded the configured size limit") }
