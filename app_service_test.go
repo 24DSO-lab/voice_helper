@@ -442,3 +442,42 @@ func TestFluxQuestionQueueStartsOnlyOneLLMRequestAtATime(t *testing.T) {
 		t.Fatal("stopping LLM did not cancel the active queued request")
 	}
 }
+
+
+func TestFluxQuestionQueueAdvancesToNextTurnAfterCurrentTurnIsExhausted(t *testing.T) {
+	provider := &blockingHintProvider{calls:make(chan []llm.Message, 2), contexts:make(chan context.Context, 2)}
+	service := newLLMTestService(provider)
+	if err := service.EnableLLMGeneration(); err != nil { t.Fatal(err) }
+
+	service.mu.Lock()
+	service.fluxTurns = map[int]*fluxTurnSnapshot{
+		0: {index:0, text:"Первый вопрос?", lastAttemptText:"Первый вопрос?"},
+		1: {index:1, text:"Второй вопрос?"},
+	}
+	service.fluxTurnOrder = []int{0, 1}
+	service.fluxAnalysisActive = true
+	service.fluxActiveTurnIndex = 0
+	service.fluxActiveSnapshot = "Первый вопрос?"
+	service.mu.Unlock()
+
+	service.finishFluxTurnAnalysis(0, "Первый вопрос?", llm.InterviewResponse{
+		Classification:llm.ClassificationOtherQuestion,
+	}, nil)
+
+	service.mu.Lock()
+	if service.fluxAnalysisTimer != nil { service.fluxAnalysisTimer.Stop(); service.fluxAnalysisTimer = nil }
+	service.mu.Unlock()
+	service.processNextFluxTurn()
+
+	messages := <-provider.calls
+	if !strings.Contains(messages[1].Content, "Второй вопрос?") {
+		t.Fatalf("queue did not advance to the next turn: %+v", messages)
+	}
+	ctx := <-provider.contexts
+	_ = service.DisableLLMGeneration()
+	select {
+	case <-ctx.Done():
+	case <-time.After(time.Second):
+		t.Fatal("stopping LLM did not cancel the second queued request")
+	}
+}
