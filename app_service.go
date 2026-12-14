@@ -783,8 +783,6 @@ func (s *AppService) StartTranscription() error {
 	}
 
 	detector := questiondetector.New()
-	var utteranceHistory []string
-	var historyMu sync.Mutex
 	endpointing, _ := strconv.Atoi(os.Getenv("DEEPGRAM_ENDPOINTING"))
 	snapshot := engine.Snapshot()
 	s.startDiagnosticLog(map[string]any{
@@ -822,28 +820,26 @@ func (s *AppService) StartTranscription() error {
 				SpeechFinal:result.SpeechFinal, Start:result.Start, Duration:result.Duration,
 			})
 		}
+		segment, recent, stable := detector.AddFinalSegment(result.Text, result.IsFinal)
+		if stable {
+			s.recordDiagnostic("transcript_segment_ready_for_classification", map[string]any{
+				"text": segment,
+				"start_seconds": result.Start,
+				"duration_seconds": result.Duration,
+				"speech_final": result.SpeechFinal,
+				"recent_context_segments": len(recent),
+			})
+			s.classifyCompletedUtterance(segment, recent)
+		}
 		assembled, complete := detector.AddDetailed(result.Text, result.IsFinal, result.SpeechFinal)
-		if !complete || assembled.Text == "" {
-			return
+		if complete && assembled.Text != "" {
+			s.recordDiagnostic("utterance_completed", map[string]any{
+				"text": assembled.Text,
+				"segment_count": assembled.SegmentCount,
+				"duplicate": assembled.Duplicate,
+				"speaker_identity": "unknown",
+			})
 		}
-		s.recordDiagnostic("utterance_completed", map[string]any{
-			"text": assembled.Text,
-			"segment_count": assembled.SegmentCount,
-			"duplicate": assembled.Duplicate,
-			"speaker_identity": "unknown",
-		})
-		if assembled.Duplicate {
-			s.recordDiagnostic("question_classification_skipped", map[string]any{"reason":"duplicate_utterance","utterance":assembled.Text})
-			return
-		}
-		historyMu.Lock()
-		recent := append([]string(nil), utteranceHistory...)
-		utteranceHistory = append(utteranceHistory, assembled.Text)
-		if len(utteranceHistory) > maxRecentUtterances {
-			utteranceHistory = append([]string(nil), utteranceHistory[len(utteranceHistory)-maxRecentUtterances:]...)
-		}
-		historyMu.Unlock()
-		s.classifyCompletedUtterance(assembled.Text, recent)
 	}, func(state, message string) {
 		fields := map[string]any{"state": state}
 		if message != "" {
