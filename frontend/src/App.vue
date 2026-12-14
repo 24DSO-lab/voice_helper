@@ -301,7 +301,6 @@ onUnmounted(() => {
           {{ isSavingProviderSettings ? "Сохранение..." : "Сохранить настройки" }}
         </button>
         <span v-if="providerSettingsSaved" class="text-[11px] text-amber-300">Настройки сохранены. Перезапусти приложение, чтобы применить изменения.</span>
-        <span v-if="providerSettingsSaved" class="text-[11px] text-emerald-300">Настройки сохранены.</span>
       </div>
       <p class="mt-2 text-[11px] leading-5 text-slate-500">
         API-ключи передаются напрямую Go backend и сохраняются в Windows Credential Manager. Они не записываются в профиль SQLite и не возвращаются интерфейсу. Пустое поле ключа не удаляет ранее сохранённый ключ.
@@ -312,28 +311,8 @@ onUnmounted(() => {
         <p>Модель: <span class="text-slate-200">{{ llmStatus.model || "не выбрана" }}</span></p>
       </div>
       <p class="mt-3 text-xs leading-5 text-slate-500">
-        Пока подсказки выключены, данные в LLM не отправляются. При включении выбранному провайдеру передаются
-        текст обнаруженного вопроса и ограниченный по размеру текст сохранённого резюме и вакансии (если они заполнены).
-        Аудио, микрофон и полный транскрипт не отправляются. Между запросами выдерживается минимум 3 секунды;
-        когда новый вопрос допускается к отправке, предыдущая генерация отменяется. API-ключ остаётся в Go backend.
+        При включённой LLM выбранному провайдеру передаются текст обнаруженного вопроса и ограниченный по размеру текст сохранённого резюме и вакансии (если они заполнены). Аудио, микрофон и полный транскрипт не отправляются. Между запросами выдерживается минимум 3 секунды; предыдущая генерация отменяется при обработке нового вопроса.
       </p>
-      <div class="mt-3 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          class="rounded-lg px-3 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40"
-          :class="llmStatus.enabled ? 'border border-white/15 bg-slate-800 text-slate-200 hover:bg-slate-700' : 'bg-blue-500 text-white hover:bg-blue-400'"
-          :disabled="llmStatus.state === 'unconfigured' || llmStatus.state === 'invalid' || isTogglingLLM"
-          @click="appStore.setLLMGenerationEnabled(!llmStatus.enabled)"
-        >
-          {{ isTogglingLLM ? "Применение..." : llmStatus.enabled ? "Выключить подсказки" : "Включить подсказки" }}
-        </button>
-        <span v-if="llmStatus.enabled" class="text-xs text-amber-300">Текст вопросов и сохранённый профиль будут отправляться внешнему провайдеру.</span>
-      </div>
-      <p v-if="llmError || llmStatus.error" class="mt-3 text-xs text-rose-300" role="alert">{{ llmError || llmStatus.error }}</p>
-    </section>
-
-
-    </section>
     </section>
 
     <template v-if="activeTab === 'workspace'">
@@ -409,9 +388,6 @@ onUnmounted(() => {
       <p v-if="profileError" class="mt-3 text-xs text-rose-300" role="alert">{{ profileError }}</p>
     </section>
 
-    </template>
-
-    <template v-if="activeTab === 'workspace'">
     <section class="mt-4 grid gap-4 md:grid-cols-2" aria-label="Состояние аудиопотоков">
       <article class="rounded-2xl border border-white/10 bg-slate-900/70 p-5">
         <div class="flex items-center justify-between gap-3">
