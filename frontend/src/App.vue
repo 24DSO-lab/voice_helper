@@ -182,21 +182,20 @@ onUnmounted(() => {
       <button type="button" @click="activeTab = 'diagnostics'">Диагностика</button>
     </nav>
     <template v-if="activeTab === 'workspace'">
-      <section class="mx-auto mt-16 w-full max-w-3xl text-center">
-        <h1 class="text-3xl font-semibold text-white">Помощник собеседования</h1>
-        <p class="mt-3 text-sm text-slate-400">Захват звука, распознавание речи и подсказки запускаются одной кнопкой.</p>
-        <button type="button" class="mt-8 rounded-xl px-8 py-4 text-sm font-semibold text-white" :class="interviewRunning ? 'bg-rose-600' : 'bg-blue-500'" :disabled="isInterviewStarting || isInterviewStopping" @click="interviewRunning ? appStore.stopInterview() : appStore.startInterview()">{{ isInterviewStarting ? "Запуск..." : isInterviewStopping ? "Остановка..." : interviewRunning ? "Завершить собеседование" : "Начать захват" }}</button>
-        <p v-if="interviewError" class="mt-4 text-sm text-rose-300" role="alert">{{ interviewError }}</p>
-        <p v-if="llmError || llmStatus.error" class="mt-2 text-xs text-amber-300">{{ llmError || llmStatus.error }}</p>
-      </section>
-      <section class="mx-auto mt-10 w-full max-w-4xl rounded-2xl border border-white/10 bg-slate-900/60 p-6">
-        <p class="text-xs font-semibold uppercase text-blue-300">Последний вопрос интервьюера</p>
-        <p class="mt-4 min-h-16 whitespace-pre-wrap text-lg leading-8 text-slate-100">{{ detectedQuestions[0]?.text || "Ожидаю вопрос интервьюера…" }}</p>
-      </section>
-      <section class="mx-auto mt-4 w-full max-w-4xl rounded-2xl border border-emerald-400/15 bg-slate-900/70 p-6">
-        <p class="text-xs font-semibold uppercase text-emerald-300">Вариант ответа</p>
-        <p class="mt-4 min-h-28 whitespace-pre-wrap text-base leading-7 text-slate-100">{{ llmHints[0]?.text || "Подсказка появится после обнаружения вопроса." }}</p>
-        <p v-if="llmHints[0]?.question" class="mt-4 border-t border-white/10 pt-3 text-xs text-slate-500">Вопрос: {{ llmHints[0].question }}</p>
+      <section class="mx-auto mt-12 w-full max-w-4xl">
+        <div class="flex justify-center">
+          <button type="button" class="rounded-lg px-7 py-3 text-sm font-medium text-white" :class="interviewRunning ? 'bg-rose-600' : 'bg-blue-500'" :disabled="isInterviewStarting || isInterviewStopping" @click="interviewRunning ? appStore.stopInterview() : appStore.startInterview()">{{ isInterviewStarting ? "..." : isInterviewStopping ? "..." : interviewRunning ? "Завершить" : "Начать" }}</button>
+        </div>
+        <p v-if="interviewError" class="mt-3 text-center text-sm text-rose-300" role="alert">{{ interviewError }}</p>
+        <p v-if="llmError || llmStatus.error" class="mt-2 text-center text-xs text-amber-300">{{ llmError || llmStatus.error }}</p>
+        <div class="mt-10">
+          <p class="mb-2 text-xs text-slate-500">Вопрос</p>
+          <p class="min-h-16 whitespace-pre-wrap text-lg leading-8 text-slate-100">{{ detectedQuestions[0]?.text || "" }}</p>
+        </div>
+        <div class="mt-8">
+          <p class="mb-2 text-xs text-slate-500">Ответ</p>
+          <p class="min-h-28 whitespace-pre-wrap text-base leading-7 text-slate-100">{{ llmHints[0]?.text || "" }}</p>
+        </div>
       </section>
     </template>
     <template v-if="activeTab === 'settings'">
