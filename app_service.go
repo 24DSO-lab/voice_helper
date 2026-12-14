@@ -490,6 +490,7 @@ func (s *AppService) DisableLLMGeneration() error {
 	s.fluxTurnOrder = nil
 	s.fluxAnalysisActive = false
 	s.fluxActiveSnapshot = ""
+	s.fluxActiveRevision = 0
 	s.mu.Unlock()
 	if cancel != nil {
 		cancel()
@@ -997,6 +998,7 @@ func (s *AppService) StartTranscription() error {
 	s.fluxTurnOrder = nil
 	s.fluxAnalysisActive = false
 	s.fluxActiveSnapshot = ""
+	s.fluxActiveRevision = 0
 	s.mu.Unlock()
 	detector := questiondetector.New()
 	eotTimeout, _ := strconv.Atoi(os.Getenv("DEEPGRAM_ENDPOINTING"))
