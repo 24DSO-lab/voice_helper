@@ -1,9 +1,9 @@
 # ADR-0009: Detect potential interview questions from finalized system-audio utterances
 
-- **Status:** In Progress
+- **Status:** Superseded
 - **Date:** 2026-12-13
 - **Deciders:** Project maintainers
-- **Related:** [ADR-0006](0006-go-streaming-transcription-pipeline.md), [ADR-0008](0008-system-audio-only-stt.md)
+- **Related:** [ADR-0006](0006-go-streaming-transcription-pipeline.md), [ADR-0008](0008-system-audio-only-stt.md), [ADR-0013](0013-llm-semantic-question-classification.md)
 
 ## Context
 
