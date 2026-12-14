@@ -76,8 +76,8 @@ func TestParseDeepgramResult(t *testing.T) {
 		},
 		{
 			name:"final end of turn",
-			payload:`{"type":"TurnInfo","event":"EndOfTurn","turn_index":4,"audio_window_start":2,"audio_window_end":4,"transcript":"Как работает Kubernetes?","end_of_turn_confidence":0.91}`,
-			want:TranscriptResult{Text:"Как работает Kubernetes?", IsFinal:true, SpeechFinal:true, Start:2, Duration:2, Event:"EndOfTurn", TurnIndex:4, Confidence:0.91},
+			payload:`{"type":"TurnInfo","event":"EndOfTurn","turn_index":4,"audio_window_start":2,"audio_window_end":4,"transcript":"Как работает Kubernetes?","end_of_turn_confidence":0.91,"trigger":"model"}`,
+			want:TranscriptResult{Text:"Как работает Kubernetes?", IsFinal:true, SpeechFinal:true, Start:2, Duration:2, Event:"EndOfTurn", TurnIndex:4, Confidence:0.91, Trigger:"model"},
 			wantOK:true,
 		},
 		{
