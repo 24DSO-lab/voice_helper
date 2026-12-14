@@ -636,7 +636,6 @@ func (s *AppService) updateFluxTurnSnapshot(result transcription.TranscriptResul
 	}
 	state.text = boundFluxSnapshot(result.Text)
 	if recent != nil { state.recent = append([]string(nil), recent...) }
-	if result.Event == "EndOfTurn" { state.completed = true }
 	droppedTurn := -1
 	if len(s.fluxTurnOrder) > fluxQuestionQueueLimit {
 		for position, candidate := range s.fluxTurnOrder {
