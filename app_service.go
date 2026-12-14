@@ -489,7 +489,7 @@ func (s *AppService) handleCompletedTurn(turn string, recent []string) {
 		started := time.Now()
 		s.recordDiagnostic("llm_interview_turn_request_started", map[string]any{"generation":generation})
 		question := ""
-		result, requestErr := llm.StreamInterviewResponse(ctx, provider, messages,
+		result, requestErr := llm.StreamInterviewResponse(ctx, provider, messages, turn,
 			func(value string) {
 				question = value
 				s.mu.RLock()
