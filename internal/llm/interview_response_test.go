@@ -64,7 +64,7 @@ func TestStreamInterviewResponseEmitsOnlyAnswerDeltas(t *testing.T) {
 	provider:=&scriptedStreamProvider{response:"CLASSIFICATION: candidate_question\nQUESTION: Как работает Kubernetes?\nANSWER: Kubernetes управляет кластерами. Он поддерживает желаемое состояние."}
 	var question string
 	var answer strings.Builder
-	got,err:=StreamInterviewResponse(context.Background(),provider,[]Message{{Role:"user",Content:"turn"}},"turn",
+	got,err:=StreamInterviewResponse(context.Background(),provider,[]Message{{Role:"user",Content:"Как работает Kubernetes?"}},"Как работает Kubernetes?",
 		func(value string){ question=value },
 		func(delta string){ answer.WriteString(delta) },
 	)
@@ -86,7 +86,7 @@ func TestStreamInterviewResponseDoesNotEmitAnswerForStatement(t *testing.T) {
 func TestStreamInterviewResponseFallsBackToComplete(t *testing.T) {
 	provider:=&completeOnlyProvider{response:"CLASSIFICATION: candidate_question\nQUESTION: Что такое Pod?\nANSWER: Pod — минимальная единица развертывания."}
 	var answer string
-	got,err:=StreamInterviewResponse(context.Background(),provider,[]Message{{Role:"user",Content:"turn"}},"turn",nil,func(delta string){answer+=delta})
+	got,err:=StreamInterviewResponse(context.Background(),provider,[]Message{{Role:"user",Content:"Что такое Pod?"}},"Что такое Pod?",nil,func(delta string){answer+=delta})
 	if err!=nil { t.Fatal(err) }
 	if got.Question!="Что такое Pod?" || answer!=got.Answer { t.Fatalf("unexpected fallback: %+v answer=%q",got,answer) }
 }
