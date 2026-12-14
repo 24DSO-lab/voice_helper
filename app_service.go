@@ -366,11 +366,15 @@ func (s *AppService) EnableLLMGeneration() error {
 	s.mu.Lock()
 	if s.llmProvider == nil {
 		s.mu.Unlock()
-		return errors.New("LLM provider is not configured")
+		err := errors.New("LLM provider is not configured")
+		s.recordDiagnostic("llm_enable_failed", map[string]any{"reason": err.Error()})
+		return err
 	}
 	if s.ctx == nil {
 		s.mu.Unlock()
-		return errors.New("application service has not started")
+		err := errors.New("application service has not started")
+		s.recordDiagnostic("llm_enable_failed", map[string]any{"reason": err.Error()})
+		return err
 	}
 	if s.llmEnabled {
 		s.mu.Unlock()
@@ -381,8 +385,9 @@ func (s *AppService) EnableLLMGeneration() error {
 	s.llmStatus.State = "enabled"
 	s.llmStatus.TransmissionEnabled = true
 	s.llmStatus.Error = ""
+	status := s.llmStatus
 	s.mu.Unlock()
-	s.recordDiagnostic("llm_enabled", map[string]any{"provider": s.llmStatus.Provider, "model": s.llmStatus.Model})
+	s.recordDiagnostic("llm_enabled", map[string]any{"provider": status.Provider, "model": status.Model})
 	s.publishLLMStatus()
 	return nil
 }
