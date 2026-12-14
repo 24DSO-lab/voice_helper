@@ -56,6 +56,7 @@ Status describes the current state of the decision and its implementation. Use t
 | [0014](0014-local-diagnostic-session-logging.md) | Write local structured diagnostic logs for transcription sessions | In Progress |
 | [0015](0015-flux-conversational-stt-pipeline.md) | Use Flux conversational STT and a single streaming response pipeline | In Progress |
 | [0016](0016-single-call-streaming-llm-responses.md) | Combine turn classification and answer generation in one streaming LLM request | In Progress |
+| [0017](0017-early-flux-question-detection-and-queue.md) | Detect questions from cumulative Flux updates and queue them sequentially | Accepted |
 
 ## ADR template
 
