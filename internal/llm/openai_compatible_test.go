@@ -316,3 +316,51 @@ func TestCompleteReportsEmptyCompletionMetadata(t *testing.T) {
 		t.Fatalf("Complete() error = %v, want completion metadata", err)
 	}
 }
+
+
+func TestStreamCompleteSendsSSERequestAndEmitsDeltas(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Accept") != "text/event-stream" {
+			t.Errorf("Accept = %q, want text/event-stream", r.Header.Get("Accept"))
+		}
+		var payload chatCompletionsRequest
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Errorf("decode request: %v", err)
+			return
+		}
+		if !payload.Stream { t.Error("stream = false, want true") }
+		_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Привет \"}}]}\n\n")
+		_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"мир\"}}]}\n\n")
+		_, _ = io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	defer server.Close()
+	provider := testProvider(t, server, nil)
+	var got strings.Builder
+	if err := provider.StreamComplete(context.Background(), []Message{{Role:"user",Content:"hello"}}, func(delta string) { got.WriteString(delta) }); err != nil {
+		t.Fatalf("StreamComplete() error = %v", err)
+	}
+	if got.String() != "Привет мир" { t.Fatalf("streamed content = %q", got.String()) }
+}
+
+func TestStreamCompleteHonorsContextCancellation(t *testing.T) {
+	started := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"first\"}}]}\n\n")
+		w.(http.Flusher).Flush()
+		close(started)
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+	provider := testProvider(t, server, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	var result = make(chan error, 1)
+	go func() { result <- provider.StreamComplete(ctx, []Message{{Role:"user",Content:"hello"}}, nil) }()
+	<-started
+	cancel()
+	select {
+	case err := <-result:
+		if err == nil { t.Fatal("StreamComplete() error = nil, want cancellation") }
+	case <-time.After(2*time.Second):
+		t.Fatal("StreamComplete() did not return after cancellation")
+	}
+}
