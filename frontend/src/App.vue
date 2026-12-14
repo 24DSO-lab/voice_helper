@@ -219,15 +219,15 @@ onUnmounted(() => {
 
       <div class="mt-5 grid gap-5 lg:grid-cols-2">
         <div class="space-y-3">
-          <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-300">Распознавание речи · Deepgram Nova-3</h3>
+          <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-300">Распознавание речи · Deepgram Flux STT</h3>
           <div>
             <label for="deepgram-key" class="mb-1 block text-xs text-slate-400">API-ключ</label>
             <input id="deepgram-key" v-model="deepgramAPIKeyInput" type="text" autocomplete="off" spellcheck="false" placeholder="Вставь ключ Deepgram" class="w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 outline-none focus:border-blue-400/50" />
             <p class="mt-1 text-[11px] text-slate-500">{{ providerSettings.deepgramAPIKeyConfigured ? "Ключ сохранён в Windows Credential Manager. Пустое поле оставит его без изменений." : "Ключ ещё не сохранён." }}</p>
           </div>
           <div>
-            <label for="deepgram-endpointing" class="mb-1 block text-xs text-slate-400">Пауза для завершения реплики (мс)</label>
-            <input id="deepgram-endpointing" v-model.number="providerSettings.deepgramEndpointing" type="number" min="100" max="5000" step="50" class="w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 outline-none focus:border-blue-400/50" />
+            <label for="deepgram-endpointing" class="mb-1 block text-xs text-slate-400">Ожидание завершения реплики (мс)</label>
+            <input id="deepgram-endpointing" v-model.number="providerSettings.deepgramEndpointing" type="number" min="500" max="60000" step="250" class="w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 outline-none focus:border-blue-400/50" />
           </div>
           <button v-if="providerSettings.deepgramAPIKeyConfigured" type="button" class="text-xs text-rose-300 hover:text-rose-200" @click="appStore.clearProviderCredential('deepgram')">Очистить сохранённый ключ Deepgram</button>
         </div>
