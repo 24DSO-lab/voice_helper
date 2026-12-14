@@ -420,3 +420,34 @@ func TestRecordInterviewButtonActionWritesExactTimestamps(t *testing.T) {
 		if !strings.Contains(log, expected) { t.Errorf("diagnostic log does not contain %q", expected) }
 	}
 }
+
+
+func TestFluxQuestionQueueStartsOnlyOneLLMRequestAtATime(t *testing.T) {
+	provider := &blockingHintProvider{calls:make(chan []llm.Message, 2), contexts:make(chan context.Context, 2)}
+	service := newLLMTestService(provider)
+	if err := service.EnableLLMGeneration(); err != nil { t.Fatal(err) }
+	service.updateFluxTurnSnapshot(transcription.TranscriptResult{Event:"Update", TurnIndex:0, Text:"Первый вопрос?"}, nil)
+	service.updateFluxTurnSnapshot(transcription.TranscriptResult{Event:"Update", TurnIndex:1, Text:"Второй вопрос?"}, nil)
+	service.mu.Lock()
+	if service.fluxAnalysisTimer != nil { service.fluxAnalysisTimer.Stop(); service.fluxAnalysisTimer = nil }
+	service.mu.Unlock()
+
+	service.processNextFluxTurn()
+	firstContext := <-provider.contexts
+	firstMessages := <-provider.calls
+	if !strings.Contains(firstMessages[1].Content, "Первый вопрос?") {
+		t.Fatalf("first request was not the oldest turn: %+v", firstMessages)
+	}
+	service.processNextFluxTurn()
+	select {
+	case messages := <-provider.calls:
+		t.Fatalf("second LLM request started while first was active: %+v", messages)
+	case <-time.After(50 * time.Millisecond):
+	}
+	_ = service.DisableLLMGeneration()
+	select {
+	case <-firstContext.Done():
+	case <-time.After(time.Second):
+		t.Fatal("stopping LLM did not cancel the active queued request")
+	}
+}
