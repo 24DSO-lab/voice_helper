@@ -294,6 +294,7 @@ func (p *OpenAICompatibleProvider) StreamComplete(ctx context.Context, messages 
 		if ctx.Err() != nil { return ctx.Err() }
 		return errors.New("could not read LLM streaming response")
 	}
+	if ctx.Err() != nil { return ctx.Err() }
 	if contentBytes == 0 { return errors.New("LLM provider returned an empty streaming completion") }
 	return nil
 }
