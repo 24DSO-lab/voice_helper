@@ -22,10 +22,11 @@ func (p *scriptedStreamProvider) Complete(context.Context, []Message) (string,er
 
 func (p *scriptedStreamProvider) StreamComplete(_ context.Context, _ []Message, onDelta func(string)) error {
 	p.streamCalls++
-	for i:=0;i<len(p.response);i+=7 {
-		end:=i+7
-		if end>len(p.response) { end=len(p.response) }
-		onDelta(p.response[i:end])
+	runes := []rune(p.response)
+	for i:=0;i<len(runes);i+=3 {
+		end:=i+3
+		if end>len(runes) { end=len(runes) }
+		onDelta(string(runes[i:end]))
 	}
 	return nil
 }
