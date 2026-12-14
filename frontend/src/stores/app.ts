@@ -181,7 +181,8 @@ export const useAppStore = defineStore("app", () => {
   });
   const transcript = ref<TranscriptEvent[]>([]);
   const detectedQuestions = ref<QuestionEvent[]>([]);
-  const llmHints = ref<LLMHintEvent[]>([]);\n  const activeHintGeneration = ref(0);
+  const llmHints = ref<LLMHintEvent[]>([]);
+  const activeHintGeneration = ref(0);
   const candidateProfile = ref<CandidateProfile>({ resumeText: "", vacancyText: "" });
   const isLoadingProfile = ref(false);
   const isSavingProfile = ref(false);
@@ -641,7 +642,8 @@ export const useAppStore = defineStore("app", () => {
     setLLMGenerationEnabled,
     updateTranscriptionStatus,
     addTranscriptEvent,
-    addDetectedQuestion,\n    clearDetectedQuestions,
+    addDetectedQuestion,
+    clearDetectedQuestions,
     startTranscription,
     stopTranscription,
   };
