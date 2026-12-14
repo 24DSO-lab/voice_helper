@@ -26,9 +26,10 @@ Use an LLM as the sole mechanism that decides whether a stable transcript segmen
 
 Keep deterministic processing only for transcript mechanics and request safety:
 - ignore interim Deepgram hypotheses;
-- assemble finalized segments until the speech boundary (speech_final);
-- maintain a bounded rolling context of recent finalized system-audio utterances;
-- suppress duplicate utterances;
+- submit each stable Deepgram final segment immediately, without waiting for the speech boundary (speech_final);
+- maintain a bounded rolling context of recent stable system-audio segments;
+- assemble full utterances at speech_final for diagnostics and history;
+- suppress duplicate segments and completed utterances;
 - bound request size and frequency, apply timeouts, and cancel stale work.
 
 For each stable final segment, call the configured provider-neutral LLM classifier when LLM hints are explicitly enabled by the user. The classifier receives the current stable segment and up to five prior stable segments as context. LLM generation is enabled before STT starts to avoid losing the first segment to a startup race. It does not receive raw audio, microphone audio, the candidate profile, or the full transcript archive.
