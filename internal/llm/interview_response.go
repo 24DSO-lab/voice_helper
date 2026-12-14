@@ -74,11 +74,13 @@ func BuildInterviewResponseMessages(turn string, recent []string, candidate prof
 // StreamInterviewResponse uses provider streaming when available and falls
 // back to one ordinary completion for providers without streaming support.
 // Only the answer portion is exposed through onAnswerDelta.
-func StreamInterviewResponse(ctx context.Context, provider Provider, messages []Message, onQuestion func(string), onAnswerDelta func(string)) (InterviewResponse, error) {
+func StreamInterviewResponse(ctx context.Context, provider Provider, messages []Message, turn string, onQuestion func(string), onAnswerDelta func(string)) (InterviewResponse, error) {
 	if provider == nil { return InterviewResponse{}, errors.New("LLM provider is unavailable") }
 	if len(messages) == 0 { return InterviewResponse{}, errors.New("LLM messages are required") }
 
-	parser := &interviewResponseParser{onQuestion:onQuestion, onAnswerDelta:onAnswerDelta}
+	turn = strings.TrimSpace(turn)
+	if turn == "" { return InterviewResponse{}, errors.New("interview turn is required") }
+	parser := &interviewResponseParser{currentTurn:turn, onQuestion:onQuestion, onAnswerDelta:onAnswerDelta}
 	if streaming, ok := provider.(StreamCompleter); ok {
 		if err := streaming.StreamComplete(ctx, messages, parser.add); err != nil {
 			return InterviewResponse{}, err
@@ -91,6 +93,7 @@ func StreamInterviewResponse(ctx context.Context, provider Provider, messages []
 	result, err := ParseInterviewResponse(parser.raw.String())
 	if err != nil { return InterviewResponse{}, err }
 	if result.Classification == ClassificationCandidateQuestion {
+		if !strings.Contains(turn, result.Question) { return InterviewResponse{}, errors.New("extracted question is not present in the current turn") }
 		if parser.question != result.Question && onQuestion != nil { onQuestion(result.Question) }
 		if parser.emittedAnswer != result.Answer && onAnswerDelta != nil && strings.HasPrefix(result.Answer, parser.emittedAnswer) {
 			onAnswerDelta(result.Answer[len(parser.emittedAnswer):])
@@ -121,6 +124,7 @@ func ParseInterviewResponse(raw string) (InterviewResponse, error) {
 		return InterviewResponse{}, errors.New("candidate question is missing")
 	}
 	result.Question = strings.TrimSpace(strings.TrimPrefix(lines[1], "QUESTION: "))
+	if p.question == "" || !strings.Contains(p.currentTurn, p.question) { return }
 	answerIndex := strings.Index(raw, "ANSWER:")
 	if result.Question == "" || answerIndex < 0 {
 		return InterviewResponse{}, errors.New("candidate question or answer is empty")
@@ -137,7 +141,7 @@ type interviewResponseParser struct {
 	onAnswerDelta func(string)
 	classification string
 	question string
-	answerStarted bool
+	currentTurn string
 	emittedAnswer string
 }
 
@@ -162,7 +166,7 @@ func (p *interviewResponseParser) add(delta string) {
 		line := strings.TrimSpace(raw[lineStart+1 : lineStart+1+lineEnd])
 		if !strings.HasPrefix(line, "QUESTION: ") { return }
 		p.question = strings.TrimSpace(strings.TrimPrefix(line, "QUESTION: "))
-		if p.question != "" && p.onQuestion != nil { p.onQuestion(p.question) }
+		if p.question != "" && strings.Contains(p.currentTurn, p.question) && p.onQuestion != nil { p.onQuestion(p.question) }
 	}
 	answerIndex := strings.Index(raw, "ANSWER:")
 	if answerIndex < 0 { return }
@@ -170,6 +174,5 @@ func (p *interviewResponseParser) add(delta string) {
 	if len(body) <= len(p.emittedAnswer) { return }
 	deltaAnswer := body[len(p.emittedAnswer):]
 	p.emittedAnswer = body
-	p.answerStarted = true
 	if p.onAnswerDelta != nil { p.onAnswerDelta(deltaAnswer) }
 }
