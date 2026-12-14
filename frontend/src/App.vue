@@ -122,6 +122,9 @@ onMounted(() => {
   const stopQuestionListening = Events.On("question:detected", (event) => {
     appStore.addDetectedQuestion(event.data as QuestionEvent);
   });
+  const stopQuestionResetListening = Events.On("question:reset", () => {
+    appStore.clearDetectedQuestions();
+  });
   const stopLLMStatusListening = Events.On("llm:status", (event) => {
     appStore.updateLLMStatus(event.data as LLMStatus);
   });
@@ -132,7 +135,7 @@ onMounted(() => {
     stopAudioListening();
     stopTranscriptionStatusListening();
     stopTranscriptListening();
-    stopQuestionListening();
+    stopQuestionListening();\n    stopQuestionResetListening();
     stopLLMStatusListening();
     stopLLMHintListening();
   };
