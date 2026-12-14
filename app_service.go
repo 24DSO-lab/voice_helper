@@ -552,6 +552,10 @@ func (s *AppService) finishInterviewTurn(generation uint64, result llm.Interview
 	status := s.llmStatus
 	s.mu.Unlock()
 
+	if app != nil && err != nil {
+		// Do not leave a partial answer visible when the provider fails.
+		app.Event.Emit("llm:hint",LLMHintEvent{Generation:generation,Reset:true,Done:true})
+	}
 	if app != nil && err == nil && result.Classification == llm.ClassificationCandidateQuestion {
 		app.Event.Emit("llm:hint",LLMHintEvent{Generation:generation,Question:result.Question,Done:true})
 		s.recordDiagnostic("llm_interview_turn_delivered",map[string]any{
