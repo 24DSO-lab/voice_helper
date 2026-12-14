@@ -53,7 +53,7 @@ Status describes the current state of the decision and its implementation. Use t
 | [0011](0011-local-candidate-profile.md) | Store a local candidate profile for contextual LLM hints | In Progress |
 | [0012](0012-provider-settings-and-credentials.md) | Store provider settings locally and API keys in Windows Credential Manager | Accepted |
 | [0013](0013-llm-semantic-question-classification.md) | Use LLM semantic classification for interview-question detection | Superseded by ADR-0015 |
-| [0014](0014-local-diagnostic-session-logging.md) | Write local structured diagnostic logs for transcription sessions | In Progress |\n| [0015](0015-flux-conversational-stt-pipeline.md) | Use Flux conversational STT and a single streaming response pipeline | In Progress |
+| [0014](0014-local-diagnostic-session-logging.md) | Write local structured diagnostic logs for transcription sessions | In Progress |\n| [0015](0015-flux-conversational-stt-pipeline.md) | Use Flux conversational STT and a single streaming response pipeline | In Progress |\n| [0016](0016-single-call-streaming-llm-responses.md) | Combine turn classification and answer generation in one streaming LLM request | In Progress |
 
 ## ADR template
 
