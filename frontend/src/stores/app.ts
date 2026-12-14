@@ -207,6 +207,9 @@ export const useAppStore = defineStore("app", () => {
   const interviewError = ref("");
   const interviewRunning = ref(false);
   const diagnosticLogStatus = ref<DiagnosticLogStatus>({ active: false });
+  const screenCaptureProtectionEnabled = ref(false);
+  const isSavingScreenCaptureProtection = ref(false);
+  const screenCaptureProtectionError = ref("");
 
 
   async function refreshDiagnosticLogStatus(): Promise<void> {
@@ -298,6 +301,31 @@ export const useAppStore = defineStore("app", () => {
       transcriptionError.value = transcriptionStatus.value.error ?? "";
     } catch (error) {
       transcriptionError.value = error instanceof Error ? error.message : "Не удалось получить состояние транскрипции";
+    }
+  }
+
+  async function refreshScreenCaptureProtection(): Promise<void> {
+    screenCaptureProtectionError.value = "";
+    try {
+      const service = AppService as unknown as { GetScreenCaptureProtection: () => Promise<boolean> };
+      screenCaptureProtectionEnabled.value = await service.GetScreenCaptureProtection();
+    } catch (error) {
+      screenCaptureProtectionError.value = error instanceof Error ? error.message : "Не удалось загрузить настройку защиты окна";
+    }
+  }
+
+  async function setScreenCaptureProtection(enabled: boolean): Promise<void> {
+    if (isSavingScreenCaptureProtection.value) return;
+    isSavingScreenCaptureProtection.value = true;
+    screenCaptureProtectionError.value = "";
+    try {
+      const service = AppService as unknown as { SetScreenCaptureProtection: (enabled: boolean) => Promise<void> };
+      await service.SetScreenCaptureProtection(enabled);
+      screenCaptureProtectionEnabled.value = enabled;
+    } catch (error) {
+      screenCaptureProtectionError.value = error instanceof Error ? error.message : "Не удалось изменить настройку защиты окна";
+    } finally {
+      isSavingScreenCaptureProtection.value = false;
     }
   }
 
@@ -645,6 +673,11 @@ export const useAppStore = defineStore("app", () => {
     interviewError,
     interviewRunning,
     diagnosticLogStatus,
+    screenCaptureProtectionEnabled,
+    isSavingScreenCaptureProtection,
+    screenCaptureProtectionError,
+    refreshScreenCaptureProtection,
+    setScreenCaptureProtection,
     refreshDiagnosticLogStatus,
     startInterview,
     stopInterview,
