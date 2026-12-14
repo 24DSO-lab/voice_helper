@@ -16,11 +16,37 @@ type Question struct {
 // lightweight, deterministic question heuristics. The detailed result exposes
 // every completed utterance so the caller can diagnose rejected detections.
 type Detector struct {
-	pending []string
-	lastKey string
+	pending          []string
+	lastKey          string
+	recentSegments   []string
+	lastSegmentKey   string
 }
 
 func New() *Detector { return &Detector{} }
+
+// AddFinalSegment returns each stable Deepgram segment immediately, together
+// with bounded prior context. It deliberately does not wait for speech_final:
+// long continuous speech may never produce a speech boundary.
+func (d *Detector) AddFinalSegment(text string, isFinal bool) (string, []string, bool) {
+	if !isFinal {
+		return "", nil, false
+	}
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return "", nil, false
+	}
+	key := normalize(text)
+	if key == d.lastSegmentKey {
+		return "", nil, false
+	}
+	recent := append([]string(nil), d.recentSegments...)
+	d.recentSegments = append(d.recentSegments, text)
+	if len(d.recentSegments) > 5 {
+		d.recentSegments = append([]string(nil), d.recentSegments[len(d.recentSegments)-5:]...)
+	}
+	d.lastSegmentKey = key
+	return text, recent, true
+}
 
 // UtteranceResult describes a completed utterance and the detector's decision.
 // A nil Question means the utterance was not accepted by the current rules.
