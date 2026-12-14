@@ -174,7 +174,7 @@ export const useAppStore = defineStore("app", () => {
     state: "unconfigured", provider: "OpenAI-compatible", enabled: false, transmissionEnabled: false,
   });
   const transcriptionStatus = ref<TranscriptionStatus>({
-    state: "stopped", provider: "Deepgram Nova-3", source: "system",
+    state: "stopped", provider: "Deepgram Flux STT", source: "system",
   });
   const transcript = ref<TranscriptEvent[]>([]);
   const detectedQuestions = ref<QuestionEvent[]>([]);
