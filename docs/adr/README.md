@@ -53,6 +53,7 @@ Status describes the current state of the decision and its implementation. Use t
 | [0011](0011-local-candidate-profile.md) | Store a local candidate profile for contextual LLM hints | In Progress |
 | [0012](0012-provider-settings-and-credentials.md) | Store provider settings locally and API keys in Windows Credential Manager | Accepted |
 | [0013](0013-llm-semantic-question-classification.md) | Use LLM semantic classification for interview-question detection | Accepted |
+| [0014](0014-local-diagnostic-session-logging.md) | Write local structured diagnostic logs for transcription sessions | In Progress |
 
 ## ADR template
 
