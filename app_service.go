@@ -470,8 +470,11 @@ func (s *AppService) classifyCompletedUtterance(utterance string, recent []strin
 	s.classificationLastRequest = now
 	provider := s.llmProvider
 	status := s.llmStatus
+	s.llmStatus.State = "classifying"
+	s.llmStatus.Error = ""
 	s.mu.Unlock()
 	if oldCancel != nil { oldCancel() }
+	s.publishLLMStatus()
 	s.recordDiagnostic("question_classification_request_started", map[string]any{
 		"generation":generation,"provider":status.Provider,"model":status.Model,
 		"utterance":utterance,"context_utterances":len(recent),
@@ -484,7 +487,10 @@ func (s *AppService) classifyCompletedUtterance(utterance string, recent []strin
 		current := generation == s.classificationGeneration && s.llmEnabled
 		if generation == s.classificationGeneration { s.classificationCancel = nil }
 		app := s.app
+		if current && err != nil { s.llmStatus.State = "error"; s.llmStatus.Error = "Не удалось определить тип реплики" } else if current && s.llmStatus.State == "classifying" { s.llmStatus.State = "enabled" }
+		statusAfter := s.llmStatus
 		s.mu.Unlock()
+		if app != nil { app.Event.Emit("llm:status",statusAfter) }
 		fields := map[string]any{"generation":generation,"duration_ms":time.Since(started).Milliseconds(),"success":err==nil}
 		if err != nil { fields["error"] = err.Error() } else {
 			fields["classification"] = result.Kind
