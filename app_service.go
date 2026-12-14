@@ -29,6 +29,7 @@ import (
 type AppService struct {
 	mu sync.RWMutex
 	app *application.App
+	window *application.WebviewWindow
 	ctx context.Context
 	engine audio.Engine
 	starting bool

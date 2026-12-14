@@ -66,15 +66,15 @@ func (s *AppService) GetProviderSettings() (ProviderSettingsView, error) {
 // SaveProviderSettings persists non-secret settings locally and sends API keys
 // directly from the Wails call to the OS credential store. Keys are never returned.
 func (s *AppService) SaveProviderSettings(input ProviderSettingsInput) error {
-	settings := providersettings.Settings{
-		DeepgramEndpointing: input.DeepgramEndpointing,
-		LLMBaseURL: strings.TrimSpace(input.LLMBaseURL),
-		LLMModel: strings.TrimSpace(input.LLMModel),
-		LLMTimeout: strings.TrimSpace(input.LLMTimeout),
-		LLMMaxTokens: input.LLMMaxTokens,
-		LLMTemperature: input.LLMTemperature,
-		LLMAllowInsecureLocalHTTP: input.LLMAllowInsecureLocalHTTP,
-	}
+	settings, _, err := providersettings.Load()
+	if err != nil { return err }
+	settings.DeepgramEndpointing = input.DeepgramEndpointing
+	settings.LLMBaseURL = strings.TrimSpace(input.LLMBaseURL)
+	settings.LLMModel = strings.TrimSpace(input.LLMModel)
+	settings.LLMTimeout = strings.TrimSpace(input.LLMTimeout)
+	settings.LLMMaxTokens = input.LLMMaxTokens
+	settings.LLMTemperature = input.LLMTemperature
+	settings.LLMAllowInsecureLocalHTTP = input.LLMAllowInsecureLocalHTTP
 	if settings.LLMBaseURL != "" {
 		timeout, err := time.ParseDuration(settings.LLMTimeout)
 		if err != nil { return errors.New("LLM timeout must be a valid duration, for example 30s") }
@@ -91,4 +91,29 @@ func (s *AppService) SaveProviderSettings(input ProviderSettingsInput) error {
 
 func (s *AppService) ClearProviderCredential(provider string) error {
 	return providersettings.ClearCredential(provider)
+}
+
+
+// GetScreenCaptureProtection reports whether window content protection is enabled.
+func (s *AppService) GetScreenCaptureProtection() (bool, error) {
+	settings, _, err := providersettings.Load()
+	if err != nil { return false, err }
+	return settings.ContentProtectionEnabled, nil
+}
+
+// SetScreenCaptureProtection persists and applies the window content protection setting.
+func (s *AppService) SetScreenCaptureProtection(enabled bool) error {
+	settings, _, err := providersettings.Load()
+	if err != nil { return err }
+	settings.ContentProtectionEnabled = enabled
+	if err := providersettings.Save(settings); err != nil { return err }
+
+	s.mu.RLock()
+	window := s.window
+	s.mu.RUnlock()
+	if window == nil {
+		return errors.New("main window is not initialized")
+	}
+	window.SetContentProtection(enabled)
+	return nil
 }

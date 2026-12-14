@@ -26,6 +26,7 @@ type Settings struct {
 	LLMMaxTokens              int     `json:"llmMaxTokens"`
 	LLMTemperature            float64 `json:"llmTemperature"`
 	LLMAllowInsecureLocalHTTP bool    `json:"llmAllowInsecureLocalHttp"`
+	ContentProtectionEnabled   bool    `json:"contentProtectionEnabled,omitempty"`
 }
 
 type CredentialStatus struct {
