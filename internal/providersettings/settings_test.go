@@ -41,8 +41,8 @@ func TestSaveRejectsInvalidSettings(t *testing.T) {
 		name string
 		edit func(*Settings)
 	}{
-		{name: "endpointing too low", edit: func(s *Settings) { s.DeepgramEndpointing = 99 }},
-		{name: "endpointing too high", edit: func(s *Settings) { s.DeepgramEndpointing = 5001 }},
+		{name: "Flux timeout too low", edit: func(s *Settings) { s.DeepgramEndpointing = 499 }},
+		{name: "Flux timeout too high", edit: func(s *Settings) { s.DeepgramEndpointing = 60001 }},
 		{name: "base url without model", edit: func(s *Settings) { s.LLMBaseURL = "https://api.example.test/v1" }},
 		{name: "model without base url", edit: func(s *Settings) { s.LLMModel = "model" }},
 		{name: "invalid timeout", edit: func(s *Settings) { s.LLMTimeout = "tomorrow" }},
@@ -57,5 +57,19 @@ func TestSaveRejectsInvalidSettings(t *testing.T) {
 				t.Fatal("Save() error = nil, want validation error")
 			}
 		})
+	}
+}
+
+func TestLoadMigratesLegacyNovaEndpointing(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("LOCALAPPDATA", root)
+	path := filepath.Join(root, "Voice Helper", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(path, []byte(`{"deepgramEndpointing":400}`), 0600); err != nil { t.Fatal(err) }
+	got, found, err := Load()
+	if err != nil { t.Fatal(err) }
+	if !found { t.Fatal("Load() found = false, want true") }
+	if got.DeepgramEndpointing != 5000 {
+		t.Fatalf("migrated Flux timeout = %d, want 5000", got.DeepgramEndpointing)
 	}
 }
