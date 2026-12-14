@@ -634,7 +634,7 @@ func (s *AppService) updateFluxTurnSnapshot(result transcription.TranscriptResul
 		}
 	}
 	delay := fluxQuestionInitialDelay
-	if result.Event == "EagerEndOfTurn" || result.Event == "EndOfTurn" {
+	if result.Event == "EndOfTurn" {
 		delay = 0
 		if s.fluxAnalysisTimer != nil { s.fluxAnalysisTimer.Stop(); s.fluxAnalysisTimer = nil }
 	}
