@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -124,6 +125,7 @@ type chatCompletionsRequest struct {
 	Messages    []Message `json:"messages"`
 	Temperature float64   `json:"temperature"`
 	MaxTokens   int       `json:"max_tokens"`
+	Stream      bool      `json:"stream,omitempty"`
 }
 
 type chatCompletionsResponse struct {
@@ -219,4 +221,79 @@ func (p *OpenAICompatibleProvider) completeWithMaxTokens(ctx context.Context, me
 		return "", fmt.Errorf("LLM provider returned an empty completion (finish_reason=%q, completion_tokens=%d)", choice.FinishReason, decoded.Usage.CompletionTokens)
 	}
 	return content, nil
+}
+
+
+type chatCompletionsStreamChunk struct {
+	Choices []struct {
+		Delta struct {
+			Content string `json:"content"`
+		} `json:"delta"`
+	} `json:"choices"`
+}
+
+// StreamComplete sends an OpenAI-compatible SSE Chat Completions request.
+func (p *OpenAICompatibleProvider) StreamComplete(ctx context.Context, messages []Message, onDelta func(string)) error {
+	if len(messages) == 0 {
+		return errors.New("LLM messages are required")
+	}
+	for _, message := range messages {
+		switch message.Role {
+		case "system", "user", "assistant":
+		default:
+			return fmt.Errorf("unsupported LLM message role %q", message.Role)
+		}
+		if strings.TrimSpace(message.Content) == "" {
+			return errors.New("LLM message content is required")
+		}
+	}
+	payload, err := json.Marshal(chatCompletionsRequest{
+		Model:p.model, Messages:messages, Temperature:p.temperature,
+		MaxTokens:p.maxTokens, Stream:true,
+	})
+	if err != nil { return errors.New("could not encode LLM request") }
+	if len(payload) > maxRequestBytes { return errors.New("LLM request exceeded the configured size limit") }
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.endpoint, bytes.NewReader(payload))
+	if err != nil { return errors.New("could not create LLM request") }
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "text/event-stream")
+	if p.apiKey != "" { req.Header.Set("Authorization", "Bearer "+p.apiKey) }
+
+	resp, err := p.client.Do(req)
+	if err != nil { return fmt.Errorf("LLM streaming request failed: %w", err) }
+	defer resp.Body.Close()
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return fmt.Errorf("LLM provider returned HTTP status %d", resp.StatusCode)
+	}
+
+	scanner := bufio.NewScanner(resp.Body)
+	scanner.Buffer(make([]byte, 4096), int(p.maxBytes))
+	var total int64
+	var contentBytes int
+	for scanner.Scan() {
+		line := scanner.Text()
+		total += int64(len(line)+1)
+		if total > p.maxBytes { return errors.New("LLM stream exceeded the configured size limit") }
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "data:") { continue }
+		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if data == "[DONE]" { break }
+		var chunk chatCompletionsStreamChunk
+		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
+			return errors.New("LLM provider returned an invalid streaming event")
+		}
+		for _, choice := range chunk.Choices {
+			if choice.Delta.Content == "" { continue }
+			contentBytes += len(choice.Delta.Content)
+			if int64(contentBytes) > p.maxBytes { return errors.New("LLM stream content exceeded the configured size limit") }
+			if onDelta != nil { onDelta(choice.Delta.Content) }
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		if ctx.Err() != nil { return ctx.Err() }
+		return errors.New("could not read LLM streaming response")
+	}
+	if contentBytes == 0 { return errors.New("LLM provider returned an empty streaming completion") }
+	return nil
 }
