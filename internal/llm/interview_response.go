@@ -142,6 +142,7 @@ type interviewResponseParser struct {
 	question string
 	currentTurn string
 	emittedAnswer string
+	invalidQuestion bool
 }
 
 func (p *interviewResponseParser) add(delta string) {
@@ -165,7 +166,16 @@ func (p *interviewResponseParser) add(delta string) {
 		line := strings.TrimSpace(raw[lineStart+1 : lineStart+1+lineEnd])
 		if !strings.HasPrefix(line, "QUESTION: ") { return }
 		p.question = strings.TrimSpace(strings.TrimPrefix(line, "QUESTION: "))
-		if p.question != "" && strings.Contains(p.currentTurn, p.question) && p.onQuestion != nil { p.onQuestion(p.question) }
+		if p.question == "" || !strings.Contains(p.currentTurn, p.question) {
+			p.invalidQuestion = true
+			return
+		}
+		if p.onQuestion != nil {
+			p.onQuestion(p.question)
+		}
+	}
+	if p.invalidQuestion {
+		return
 	}
 	answerIndex := strings.Index(raw, "ANSWER:")
 	if answerIndex < 0 { return }
