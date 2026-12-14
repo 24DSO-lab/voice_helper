@@ -23,3 +23,28 @@ func TestClassifyInterviewUtterancePropagatesProviderError(t *testing.T){
  p:=&classifierTestProvider{err:errors.New("offline")}
  if _,err:=ClassifyInterviewUtterance(context.Background(),p,"Расскажи о DNS.",nil);err==nil {t.Fatal("expected provider error")}
 }
+
+
+type classifierMaxTokenProvider struct {
+	classifierTestProvider
+	requestedMaxTokens int
+}
+
+func (p *classifierMaxTokenProvider) CompleteWithMaxTokens(_ context.Context, messages []Message, maxTokens int) (string, error) {
+	p.messages = messages
+	p.requestedMaxTokens = maxTokens
+	return p.response, p.err
+}
+
+func TestClassifyInterviewUtteranceReservesOutputTokens(t *testing.T) {
+	p := &classifierMaxTokenProvider{classifierTestProvider: classifierTestProvider{
+		response: `{"classification":"candidate_question","question":"Что такое под?"}`,
+	}}
+	_, err := ClassifyInterviewUtterance(context.Background(), p, "Что такое под?", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.requestedMaxTokens != classificationMaxCompletionTokens {
+		t.Fatalf("max tokens = %d, want %d", p.requestedMaxTokens, classificationMaxCompletionTokens)
+	}
+}
