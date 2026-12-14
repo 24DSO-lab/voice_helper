@@ -64,7 +64,7 @@ func TestStreamInterviewResponseEmitsOnlyAnswerDeltas(t *testing.T) {
 	provider:=&scriptedStreamProvider{response:"CLASSIFICATION: candidate_question\nQUESTION: Как работает Kubernetes?\nANSWER: Kubernetes управляет кластерами. Он поддерживает желаемое состояние."}
 	var question string
 	var answer strings.Builder
-	got,err:=StreamInterviewResponse(context.Background(),provider,[]Message{{Role:"user",Content:"turn"}},
+	got,err:=StreamInterviewResponse(context.Background(),provider,[]Message{{Role:"user",Content:"turn"}},"turn",
 		func(value string){ question=value },
 		func(delta string){ answer.WriteString(delta) },
 	)
@@ -77,7 +77,7 @@ func TestStreamInterviewResponseEmitsOnlyAnswerDeltas(t *testing.T) {
 func TestStreamInterviewResponseDoesNotEmitAnswerForStatement(t *testing.T) {
 	provider:=&scriptedStreamProvider{response:"CLASSIFICATION: statement"}
 	var question,answer string
-	got,err:=StreamInterviewResponse(context.Background(),provider,[]Message{{Role:"user",Content:"turn"}},
+	got,err:=StreamInterviewResponse(context.Background(),provider,[]Message{{Role:"user",Content:"turn"}},"turn",
 		func(value string){question=value},func(delta string){answer+=delta})
 	if err!=nil { t.Fatal(err) }
 	if got.Classification!=ClassificationStatement || question!="" || answer!="" { t.Fatalf("unexpected output: %+v %q %q",got,question,answer) }
@@ -86,7 +86,7 @@ func TestStreamInterviewResponseDoesNotEmitAnswerForStatement(t *testing.T) {
 func TestStreamInterviewResponseFallsBackToComplete(t *testing.T) {
 	provider:=&completeOnlyProvider{response:"CLASSIFICATION: candidate_question\nQUESTION: Что такое Pod?\nANSWER: Pod — минимальная единица развертывания."}
 	var answer string
-	got,err:=StreamInterviewResponse(context.Background(),provider,[]Message{{Role:"user",Content:"turn"}},nil,func(delta string){answer+=delta})
+	got,err:=StreamInterviewResponse(context.Background(),provider,[]Message{{Role:"user",Content:"turn"}},"turn",nil,func(delta string){answer+=delta})
 	if err!=nil { t.Fatal(err) }
 	if got.Question!="Что такое Pod?" || answer!=got.Answer { t.Fatalf("unexpected fallback: %+v answer=%q",got,answer) }
 }
@@ -112,6 +112,6 @@ func (failingStreamProvider) Complete(context.Context,[]Message)(string,error){ 
 func (failingStreamProvider) StreamComplete(context.Context,[]Message,func(string))error{return errors.New("stream failed")}
 
 func TestStreamInterviewResponsePropagatesStreamFailure(t *testing.T) {
-	_,err:=StreamInterviewResponse(context.Background(),failingStreamProvider{},[]Message{{Role:"user",Content:"turn"}},nil,nil)
+	_,err:=StreamInterviewResponse(context.Background(),failingStreamProvider{},[]Message{{Role:"user",Content:"turn"}},"turn",nil,nil)
 	if err==nil || err.Error()!="stream failed" { t.Fatalf("error = %v",err) }
 }
