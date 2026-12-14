@@ -43,6 +43,12 @@ type AppService struct {
 	llmGeneration uint64
 	lastFluxTurnIndex int
 	hasFluxTurnIndex bool
+	fluxTurns map[int]*fluxTurnSnapshot
+	fluxTurnOrder []int
+	fluxAnalysisTimer *time.Timer
+	fluxAnalysisActive bool
+	fluxActiveTurnIndex int
+	fluxActiveSnapshot string
 	diagnosticLogger *diagnostics.Logger
 	diagnosticLogPath string
 	diagnosticLogError string
@@ -125,6 +131,23 @@ type DiagnosticLogStatus struct {
 	Error string `json:"error,omitempty"`
 }
 
+type fluxTurnSnapshot struct {
+	index int
+	text string
+	recent []string
+	lastAttemptText string
+	processedQuestions []string
+	needsNextQuestion bool
+	completed bool
+}
+
+const (
+	fluxQuestionDebounce = 650 * time.Millisecond
+	fluxQuestionQueueLimit = 8
+	maxFluxSnapshotRunes = 4000
+)
+
+
 // GetDiagnosticLogStatus exposes the current local diagnostic log location.
 func (s *AppService) GetDiagnosticLogStatus() DiagnosticLogStatus {
 	s.mu.RLock()
@@ -136,7 +159,11 @@ func (s *AppService) GetDiagnosticLogStatus() DiagnosticLogStatus {
 	}
 }
 
-func (s *AppService) startDiagnosticLog(fields map[string]any) {
+func (s *AppService) ensureDiagnosticLog() {
+	s.mu.RLock()
+	existing := s.diagnosticLogger != nil
+	s.mu.RUnlock()
+	if existing { return }
 	localAppData := strings.TrimSpace(os.Getenv("LOCALAPPDATA"))
 	if localAppData == "" {
 		s.mu.Lock()
@@ -161,7 +188,32 @@ func (s *AppService) startDiagnosticLog(fields map[string]any) {
 	s.diagnosticLogPath = logger.Path()
 	s.diagnosticLogError = ""
 	s.mu.Unlock()
+}
+
+func (s *AppService) startDiagnosticLog(fields map[string]any) {
+	s.ensureDiagnosticLog()
 	s.recordDiagnostic("transcription_started", fields)
+}
+
+// RecordInterviewButtonAction stores the exact workspace button timestamp in
+// the same JSONL session as the audio and LLM diagnostics.
+func (s *AppService) RecordInterviewButtonAction(action, pressedAtUTC string) error {
+	action = strings.TrimSpace(strings.ToLower(action))
+	var event string
+	switch action {
+	case "start":
+		event = "interview_start_button_pressed"
+	case "stop":
+		event = "interview_stop_button_pressed"
+	default:
+		return errors.New("unsupported interview button action")
+	}
+	s.ensureDiagnosticLog()
+	s.recordDiagnostic(event, map[string]any{
+		"pressed_at_utc": strings.TrimSpace(pressedAtUTC),
+		"source": "workspace_button",
+	})
+	return nil
 }
 
 func (s *AppService) recordDiagnostic(event string, fields map[string]any) {
@@ -426,6 +478,14 @@ func (s *AppService) DisableLLMGeneration() error {
 	if s.llmProvider != nil {
 		s.llmStatus.State = "disabled"
 	}
+	if s.fluxAnalysisTimer != nil {
+		s.fluxAnalysisTimer.Stop()
+		s.fluxAnalysisTimer = nil
+	}
+	s.fluxTurns = nil
+	s.fluxTurnOrder = nil
+	s.fluxAnalysisActive = false
+	s.fluxActiveSnapshot = ""
 	s.mu.Unlock()
 	if cancel != nil {
 		cancel()
@@ -437,8 +497,115 @@ func (s *AppService) DisableLLMGeneration() error {
 
 const interviewTurnTimeout = 30 * time.Second
 
-// handleCompletedTurn performs semantic question selection and answer
-// generation in one provider request for each confirmed Flux turn.
+// handleCompletedTurn preserves the single-call path for focused tests and
+// non-queued callers. Flux events use handleCompletedTurnWithExclusions.
+func (s *AppService) handleCompletedTurn(turn string, recent []string) {
+	s.handleCompletedTurnWithExclusions(turn, recent, nil, nil)
+}
+
+func (s *AppService) handleCompletedTurnWithExclusions(turn string, recent, excluded []string, onFinished func(llm.InterviewResponse, error)) {
+	s.mu.Lock()
+	if !s.llmEnabled || s.llmProvider == nil || s.ctx == nil {
+		reason := "llm_disabled"
+		if s.llmEnabled && s.llmProvider == nil { reason = "provider_unavailable" }
+		s.mu.Unlock()
+		err := errors.New(reason)
+		s.recordDiagnostic("llm_interview_turn_skipped", map[string]any{"reason":reason,"turn":turn})
+		if onFinished != nil { onFinished(llm.InterviewResponse{}, err) }
+		return
+	}
+	oldCancel := s.llmCancel
+	oldGeneration := s.llmGeneration
+	s.llmGeneration++
+	generation := s.llmGeneration
+	ctx, cancel := context.WithTimeout(s.ctx, interviewTurnTimeout)
+	s.llmCancel = cancel
+	provider := s.llmProvider
+	status := s.llmStatus
+	s.llmStatus.State = "generating"
+	s.llmStatus.Error = ""
+	app := s.app
+	s.mu.Unlock()
+
+	if oldCancel != nil {
+		oldCancel()
+		s.recordDiagnostic("llm_interview_turn_cancelled", map[string]any{"generation":oldGeneration,"reason":"superseded_by_new_turn"})
+	}
+	if app != nil {
+		app.Event.Emit("question:reset", nil)
+		app.Event.Emit("llm:hint", LLMHintEvent{Generation:generation, Reset:true})
+	}
+	s.publishLLMStatus()
+
+	candidate := s.candidateProfileForHints()
+	messages, err := llm.BuildInterviewResponseMessagesExcluding(turn, recent, candidate, excluded)
+	if err != nil {
+		s.recordDiagnostic("llm_interview_turn_rejected", map[string]any{"generation":generation,"reason":err.Error()})
+		s.finishInterviewTurn(generation, llm.InterviewResponse{}, err)
+		if onFinished != nil { onFinished(llm.InterviewResponse{}, err) }
+		return
+	}
+	requestBytes, _ := json.Marshal(messages)
+	s.recordDiagnostic("llm_interview_turn_request_prepared", map[string]any{
+		"generation":generation,"provider":status.Provider,"model":status.Model,
+		"turn":turn,"context_segments":len(recent),"excluded_questions":excluded,
+		"messages":diagnosticMessages(messages,candidate),"messages_bytes":len(requestBytes),
+		"resume_context_chars":len([]rune(strings.TrimSpace(candidate.ResumeText))),
+		"vacancy_context_chars":len([]rune(strings.TrimSpace(candidate.VacancyText))),
+	})
+
+	go func() {
+		started := time.Now()
+		s.recordDiagnostic("llm_interview_turn_request_started", map[string]any{"generation":generation})
+		question := ""
+		firstAnswerDelta := false
+		result, requestErr := llm.StreamInterviewResponseExcluding(ctx, provider, messages, turn, excluded,
+			func(value string) {
+				question = value
+				s.mu.RLock()
+				current := generation == s.llmGeneration && s.llmEnabled
+				currentApp := s.app
+				s.mu.RUnlock()
+				if !current { return }
+				event := QuestionEvent{Source:"system",Text:value,Reason:"llm_semantic_classifier"}
+				if currentApp != nil { currentApp.Event.Emit("question:detected",event) }
+				s.recordDiagnostic("question_event_emitted",map[string]any{"generation":generation,"text":value,"reason":"llm_semantic_classifier"})
+			},
+			func(delta string) {
+				if delta == "" { return }
+				if !firstAnswerDelta {
+					firstAnswerDelta = true
+					s.recordDiagnostic("llm_interview_turn_first_token",map[string]any{"generation":generation,"duration_ms":time.Since(started).Milliseconds()})
+				}
+				s.mu.RLock()
+				current := generation == s.llmGeneration && s.llmEnabled
+				currentApp := s.app
+				s.mu.RUnlock()
+				if current && currentApp != nil {
+					currentApp.Event.Emit("llm:hint",LLMHintEvent{Generation:generation,Question:question,Text:delta})
+				}
+			},
+		)
+		cancel()
+		fields := map[string]any{
+			"generation":generation,"duration_ms":time.Since(started).Milliseconds(),
+			"success":requestErr==nil,"classification":result.Classification,
+			"question":result.Question,"answer_chars":len([]rune(result.Answer)),
+		}
+		if requestErr != nil { fields["error"] = requestErr.Error() }
+		s.recordDiagnostic("llm_interview_turn_request_finished",fields)
+		if requestErr == nil {
+			s.recordDiagnostic("question_detection",map[string]any{
+				"detected":result.Classification==llm.ClassificationCandidateQuestion,
+				"reason":result.Classification,"question":result.Question,
+				"detector":"single_call_llm_interview_response","generation":generation,
+			})
+		}
+		s.finishInterviewTurn(generation,result,requestErr)
+		if onFinished != nil { onFinished(result, requestErr) }
+	}()
+}
+
 func (s *AppService) claimFluxTurn(index int) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -549,6 +716,150 @@ func (s *AppService) handleCompletedTurn(turn string, recent []string) {
 		}
 		s.finishInterviewTurn(generation,result,requestErr)
 	}()
+}
+
+func (s *AppService) updateFluxTurnSnapshot(result transcription.TranscriptResult, recent []string) {
+	if strings.TrimSpace(result.Text) == "" { return }
+	s.mu.Lock()
+	if !s.llmEnabled || s.llmProvider == nil {
+		s.mu.Unlock()
+		return
+	}
+	if s.fluxTurns == nil { s.fluxTurns = make(map[int]*fluxTurnSnapshot) }
+	state := s.fluxTurns[result.TurnIndex]
+	if state == nil {
+		state = &fluxTurnSnapshot{index:result.TurnIndex}
+		s.fluxTurns[result.TurnIndex] = state
+		s.fluxTurnOrder = append(s.fluxTurnOrder, result.TurnIndex)
+	}
+	state.text = boundFluxSnapshot(result.Text)
+	if recent != nil { state.recent = append([]string(nil), recent...) }
+	if result.Event == "EndOfTurn" { state.completed = true }
+	if len(s.fluxTurnOrder) > fluxQuestionQueueLimit {
+		oldest := s.fluxTurnOrder[0]
+		if !s.fluxAnalysisActive || oldest != s.fluxActiveTurnIndex {
+			delete(s.fluxTurns, oldest)
+			s.fluxTurnOrder = s.fluxTurnOrder[1:]
+			s.recordDiagnostic("flux_question_queue_overflow", map[string]any{"dropped_turn_index":oldest})
+		}
+	}
+	delay := fluxQuestionDebounce
+	if result.Event == "EagerEndOfTurn" || result.Event == "EndOfTurn" { delay = 0 }
+	active := s.fluxAnalysisActive
+	if !active { s.scheduleFluxAnalysisLocked(delay) }
+	s.mu.Unlock()
+	s.recordDiagnostic("flux_question_snapshot_received", map[string]any{
+		"turn_index":result.TurnIndex,"event":result.Event,
+		"transcript_chars":len([]rune(result.Text)),"analysis_active":active,
+	})
+}
+
+func boundFluxSnapshot(value string) string {
+	runes := []rune(strings.TrimSpace(value))
+	if len(runes) > maxFluxSnapshotRunes { runes = runes[len(runes)-maxFluxSnapshotRunes:] }
+	return string(runes)
+}
+
+func (s *AppService) scheduleFluxAnalysisLocked(delay time.Duration) {
+	if s.fluxAnalysisActive || !s.llmEnabled { return }
+	if s.fluxAnalysisTimer != nil { s.fluxAnalysisTimer.Stop() }
+	s.fluxAnalysisTimer = time.AfterFunc(delay, s.processNextFluxTurn)
+}
+
+func (s *AppService) processNextFluxTurn() {
+	s.mu.Lock()
+	s.fluxAnalysisTimer = nil
+	if s.fluxAnalysisActive || !s.llmEnabled || s.llmProvider == nil {
+		s.mu.Unlock()
+		return
+	}
+	var selected *fluxTurnSnapshot
+	for _, index := range s.fluxTurnOrder {
+		state := s.fluxTurns[index]
+		if state == nil || state.text == "" { continue }
+		if state.text != state.lastAttemptText || state.needsNextQuestion {
+			selected = state
+			break
+		}
+	}
+	if selected == nil {
+		s.mu.Unlock()
+		return
+	}
+	snapshot := selected.text
+	recent := append([]string(nil), selected.recent...)
+	excluded := append([]string(nil), selected.processedQuestions...)
+	selected.lastAttemptText = snapshot
+	selected.needsNextQuestion = false
+	s.fluxAnalysisActive = true
+	s.fluxActiveTurnIndex = selected.index
+	s.fluxActiveSnapshot = snapshot
+	index := selected.index
+	s.mu.Unlock()
+
+	s.recordDiagnostic("flux_question_analysis_started", map[string]any{
+		"turn_index":index,"transcript_chars":len([]rune(snapshot)),
+		"processed_questions":len(excluded),
+	})
+	s.handleCompletedTurnWithExclusions(snapshot, recent, excluded, func(result llm.InterviewResponse, err error) {
+		s.finishFluxTurnAnalysis(index, snapshot, result, err)
+	})
+}
+
+func (s *AppService) finishFluxTurnAnalysis(index int, snapshot string, result llm.InterviewResponse, requestErr error) {
+	s.mu.Lock()
+	if !s.fluxAnalysisActive || s.fluxActiveTurnIndex != index || s.fluxActiveSnapshot != snapshot {
+		s.mu.Unlock()
+		return
+	}
+	s.fluxAnalysisActive = false
+	s.fluxActiveSnapshot = ""
+	state := s.fluxTurns[index]
+	needsNext := false
+	snapshotChanged := false
+	processedCount := 0
+	if state != nil {
+		if requestErr == nil && result.Classification == llm.ClassificationCandidateQuestion && result.Question != "" {
+			key := normalizeFluxQuestion(result.Question)
+			alreadyProcessed := false
+			for _, existing := range state.processedQuestions {
+				if normalizeFluxQuestion(existing) == key { alreadyProcessed = true; break }
+			}
+			if !alreadyProcessed {
+				state.processedQuestions = append(state.processedQuestions, result.Question)
+				state.needsNextQuestion = true
+			}
+		}
+		snapshotChanged = state.text != snapshot
+		needsNext = state.needsNextQuestion || snapshotChanged
+		processedCount = len(state.processedQuestions)
+	}
+	if needsNext { s.scheduleFluxAnalysisLocked(100 * time.Millisecond) }
+	s.mu.Unlock()
+
+	fields := map[string]any{
+		"turn_index":index,"success":requestErr==nil,
+		"snapshot_changed":snapshotChanged,
+		"next_question_pending":needsNext,
+		"processed_questions":processedCount,
+	}
+	if requestErr != nil { fields["error"] = requestErr.Error() }
+	s.recordDiagnostic("flux_question_analysis_finished", fields)
+}
+
+func normalizeFluxQuestion(value string) string {
+	var normalized strings.Builder
+	space := true
+	for _, r := range strings.ToLower(strings.TrimSpace(value)) {
+		if r >= 'а' && r <= 'я' || r == 'ё' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			normalized.WriteRune(r)
+			space = false
+		} else if !space {
+			normalized.WriteByte(' ')
+			space = true
+		}
+	}
+	return strings.TrimSpace(normalized.String())
 }
 
 func (s *AppService) finishInterviewTurn(generation uint64, result llm.InterviewResponse, err error) {
@@ -736,6 +1047,11 @@ func (s *AppService) StartTranscription() error {
 	s.mu.Lock()
 	s.lastFluxTurnIndex = 0
 	s.hasFluxTurnIndex = false
+	if s.fluxAnalysisTimer != nil { s.fluxAnalysisTimer.Stop(); s.fluxAnalysisTimer = nil }
+	s.fluxTurns = make(map[int]*fluxTurnSnapshot)
+	s.fluxTurnOrder = nil
+	s.fluxAnalysisActive = false
+	s.fluxActiveSnapshot = ""
 	s.mu.Unlock()
 	detector := questiondetector.New()
 	eotTimeout, _ := strconv.Atoi(os.Getenv("DEEPGRAM_ENDPOINTING"))
@@ -780,32 +1096,22 @@ func (s *AppService) StartTranscription() error {
 				SpeechFinal:result.SpeechFinal, Start:result.Start, Duration:result.Duration,
 			})
 		}
-		if result.Event != "EndOfTurn" {
-			return
+		var recent []string
+		if result.Event == "EndOfTurn" {
+			_, recent, _ = detector.AddFinalSegment(result.Text, result.IsFinal, result.Start)
+			assembled, complete := detector.AddDetailed(result.Text, result.IsFinal, result.SpeechFinal)
+			if complete && assembled.Text != "" {
+				s.recordDiagnostic("utterance_completed", map[string]any{
+					"text": assembled.Text,
+					"segment_count": assembled.SegmentCount,
+					"duplicate": assembled.Duplicate,
+					"speaker_identity": "unknown",
+				})
+			}
 		}
-		if !s.claimFluxTurn(result.TurnIndex) {
-			s.recordDiagnostic("flux_turn_duplicate_ignored",map[string]any{"turn_index":result.TurnIndex})
-			return
-		}
-		segment, recent, stable := detector.AddFinalSegment(result.Text, result.IsFinal, result.Start)
-		if stable {
-			s.recordDiagnostic("flux_turn_ready_for_llm", map[string]any{
-				"text": segment,
-				"start_seconds": result.Start,
-				"duration_seconds": result.Duration,
-				"speech_final": result.SpeechFinal,
-				"recent_context_turns": len(recent),
-			})
-			s.handleCompletedTurn(segment, recent)
-		}
-		assembled, complete := detector.AddDetailed(result.Text, result.IsFinal, result.SpeechFinal)
-		if complete && assembled.Text != "" {
-			s.recordDiagnostic("utterance_completed", map[string]any{
-				"text": assembled.Text,
-				"segment_count": assembled.SegmentCount,
-				"duplicate": assembled.Duplicate,
-				"speaker_identity": "unknown",
-			})
+		switch result.Event {
+		case "Update", "EagerEndOfTurn", "EndOfTurn", "TurnResumed":
+			s.updateFluxTurnSnapshot(result, recent)
 		}
 	}, func(state, message string) {
 		fields := map[string]any{"state": state}
