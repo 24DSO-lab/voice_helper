@@ -335,7 +335,7 @@ func TestSemanticClassificationRunsOnlyWhenLLMEnabledAndCancelsOnDisable(t *test
 	if err := service.EnableLLMGeneration(); err != nil {
 		t.Fatalf("EnableLLMGeneration() error = %v", err)
 	}
-	service.classifyCompletedUtterance("Твоя задача рассказать, как запрос попадёт в приложение.", nil)
+	service.classifyStableSegment("Твоя задача рассказать, как запрос попадёт в приложение.", nil)
 	var request []llm.Message
 	select {
 	case request = <-provider.calls:
