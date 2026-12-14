@@ -40,10 +40,28 @@ func TestDetectsRussianInterviewPrompts(t *testing.T) {
 	}
 }
 
+func TestDetectsEmbeddedRussianQuestionWithoutPunctuation(t *testing.T) {
+	d := New()
+	text := "А если мы говорим про мониторинг, как лучше настроить когда мониторинг того, что у нас компоненты живы. Того, что они столкнулись, как настроить лучше будет."
+	got, ok := d.Add(text, true, true)
+	if !ok {
+		t.Fatal("embedded question in the user's example was not detected")
+	}
+	if got.Reason != "embedded_interrogative" {
+		t.Fatalf("reason = %q, want embedded_interrogative", got.Reason)
+	}
+}
+
 func TestDoesNotClassifyOrdinaryStatement(t *testing.T) {
 	d := New()
-	if got, ok := d.Add("В прошлой компании мы использовали Go", true, true); ok {
-		t.Fatalf("ordinary statement detected as question: %+v", got)
+	cases := []string{
+		"В прошлой компании мы использовали Go",
+		"В отчете описано, как устроен мониторинг",
+	}
+	for _, text := range cases {
+		if got, ok := d.Add(text, true, true); ok {
+			t.Fatalf("ordinary statement detected as question: %+v", got)
+		}
 	}
 }
 
