@@ -1,0 +1,116 @@
+package llm
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/24dso-lab/voice_helper/internal/profile"
+)
+
+type scriptedStreamProvider struct {
+	response string
+	completeCalls int
+	streamCalls int
+}
+
+func (p *scriptedStreamProvider) Complete(context.Context, []Message) (string,error) {
+	p.completeCalls++
+	return p.response,nil
+}
+
+func (p *scriptedStreamProvider) StreamComplete(_ context.Context, _ []Message, onDelta func(string)) error {
+	p.streamCalls++
+	for i:=0;i<len(p.response);i+=7 {
+		end:=i+7
+		if end>len(p.response) { end=len(p.response) }
+		onDelta(p.response[i:end])
+	}
+	return nil
+}
+
+func TestParseInterviewResponseCandidateQuestion(t *testing.T) {
+	got,err:=ParseInterviewResponse("CLASSIFICATION: candidate_question\nQUESTION: Как работает Kubernetes?\nANSWER: Kubernetes управляет контейнеризованными приложениями.")
+	if err!=nil { t.Fatal(err) }
+	if got.Classification!=ClassificationCandidateQuestion || got.Question!="Как работает Kubernetes?" || !strings.Contains(got.Answer,"управляет") {
+		t.Fatalf("unexpected response: %+v",got)
+	}
+}
+
+func TestParseInterviewResponseNonQuestion(t *testing.T) {
+	got,err:=ParseInterviewResponse("CLASSIFICATION: statement")
+	if err!=nil { t.Fatal(err) }
+	if got.Classification!=ClassificationStatement || got.Question!="" || got.Answer!="" {
+		t.Fatalf("unexpected response: %+v",got)
+	}
+}
+
+func TestParseInterviewResponseRejectsMalformedCandidateOutput(t *testing.T) {
+	for _,raw:=range []string{
+		"candidate_question\nQUESTION: test\nANSWER: text",
+		"CLASSIFICATION: candidate_question\nQUESTION: \nANSWER: text",
+		"CLASSIFICATION: candidate_question\nQUESTION: test\nANSWER:",
+		"CLASSIFICATION: unexpected",
+	} {
+		if _,err:=ParseInterviewResponse(raw); err==nil {
+			t.Fatalf("ParseInterviewResponse(%q) error = nil",raw)
+		}
+	}
+}
+
+func TestStreamInterviewResponseEmitsOnlyAnswerDeltas(t *testing.T) {
+	provider:=&scriptedStreamProvider{response:"CLASSIFICATION: candidate_question\nQUESTION: Как работает Kubernetes?\nANSWER: Kubernetes управляет кластерами. Он поддерживает желаемое состояние."}
+	var question string
+	var answer strings.Builder
+	got,err:=StreamInterviewResponse(context.Background(),provider,[]Message{{Role:"user",Content:"turn"}},
+		func(value string){ question=value },
+		func(delta string){ answer.WriteString(delta) },
+	)
+	if err!=nil { t.Fatal(err) }
+	if provider.streamCalls!=1 || provider.completeCalls!=0 { t.Fatalf("provider calls: %+v",provider) }
+	if question!=got.Question || answer.String()!=got.Answer { t.Fatalf("stream mismatch: question=%q answer=%q result=%+v",question,answer.String(),got) }
+	if strings.Contains(answer.String(),"CLASSIFICATION") || strings.Contains(answer.String(),"QUESTION:") { t.Fatalf("protocol leaked into answer: %q",answer.String()) }
+}
+
+func TestStreamInterviewResponseDoesNotEmitAnswerForStatement(t *testing.T) {
+	provider:=&scriptedStreamProvider{response:"CLASSIFICATION: statement"}
+	var question,answer string
+	got,err:=StreamInterviewResponse(context.Background(),provider,[]Message{{Role:"user",Content:"turn"}},
+		func(value string){question=value},func(delta string){answer+=delta})
+	if err!=nil { t.Fatal(err) }
+	if got.Classification!=ClassificationStatement || question!="" || answer!="" { t.Fatalf("unexpected output: %+v %q %q",got,question,answer) }
+}
+
+func TestStreamInterviewResponseFallsBackToComplete(t *testing.T) {
+	provider:=&completeOnlyProvider{response:"CLASSIFICATION: candidate_question\nQUESTION: Что такое Pod?\nANSWER: Pod — минимальная единица развертывания."}
+	var answer string
+	got,err:=StreamInterviewResponse(context.Background(),provider,[]Message{{Role:"user",Content:"turn"}},nil,func(delta string){answer+=delta})
+	if err!=nil { t.Fatal(err) }
+	if got.Question!="Что такое Pod?" || answer!=got.Answer { t.Fatalf("unexpected fallback: %+v answer=%q",got,answer) }
+}
+
+type completeOnlyProvider struct { response string }
+func (p *completeOnlyProvider) Complete(context.Context,[]Message)(string,error){ return p.response,nil }
+
+func TestBuildInterviewResponseMessagesBoundsContextAndProfile(t *testing.T) {
+	messages,err:=BuildInterviewResponseMessages("Как работает Go?",[]string{strings.Repeat("C",6000)},profile.Profile{
+		ResumeText:strings.Repeat("R",7000),VacancyText:strings.Repeat("V",5000),
+	})
+	if err!=nil { t.Fatal(err) }
+	combined:=messages[0].Content+messages[1].Content
+	if len([]rune(combined))>maxInterviewContextRunes+maxResumeContextRunes+maxVacancyContextRunes+6000 {
+		t.Fatalf("prompt was not bounded: %d runes",len([]rune(combined)))
+	}
+	if !strings.Contains(messages[1].Content,"Как работает Go?") { t.Fatal("current turn missing") }
+	if !strings.Contains(messages[0].Content,"не выдумывай") { t.Fatal("anti-fabrication policy missing") }
+}
+
+type failingStreamProvider struct{}
+func (failingStreamProvider) Complete(context.Context,[]Message)(string,error){ return "",errors.New("unexpected Complete") }
+func (failingStreamProvider) StreamComplete(context.Context,[]Message,func(string))error{return errors.New("stream failed")}
+
+func TestStreamInterviewResponsePropagatesStreamFailure(t *testing.T) {
+	_,err:=StreamInterviewResponse(context.Background(),failingStreamProvider{},[]Message{{Role:"user",Content:"turn"}},nil,nil)
+	if err==nil || err.Error()!="stream failed" { t.Fatalf("error = %v",err) }
+}
