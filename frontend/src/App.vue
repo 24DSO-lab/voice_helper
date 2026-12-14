@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted } from "vue";
+import { onMounted, onUnmounted, ref } from "vue";
 import { storeToRefs } from "pinia";
 import { Events } from "@wailsio/runtime";
 import {
@@ -14,6 +14,7 @@ import {
 } from "./stores/app";
 
 const appStore = useAppStore();
+const activeTab = ref<"workspace" | "settings" | "diagnostics">("workspace");
 const {
   backendState,
   backendMessage,
@@ -31,7 +32,6 @@ const {
   isLoadingProfile,
   isSavingProfile,
   profileError,
-  isTogglingLLM,
   llmError,
   providerSettings,
   deepgramAPIKeyInput,
@@ -43,6 +43,10 @@ const {
   isStartingTranscription,
   isStoppingTranscription,
   transcriptionError,
+  isInterviewStarting,
+  isInterviewStopping,
+  interviewError,
+  interviewRunning,
 } = storeToRefs(appStore);
 const stateLabels: Record<string, string> = {
   stopped: "Остановлен",
@@ -172,56 +176,31 @@ onUnmounted(() => {
       </div>
     </header>
 
-    <section class="mt-14 max-w-3xl">
-      <p class="text-xs font-semibold uppercase tracking-[0.24em] text-blue-300">Рабочее пространство</p>
-      <h1 class="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-        Помощник собеседования
-      </h1>
-      <p class="mt-4 max-w-2xl text-sm leading-6 text-slate-400 sm:text-base">
-        Go захватывает системный звук и микрофон раздельно. PCM остаётся внутри backend;
-        интерфейс показывает уровни сигнала и распознанную речь.
-      </p>
-    </section>
-
-    <section class="mt-10 rounded-2xl border border-white/10 bg-slate-900/60 p-5" aria-label="Управление аудиозахватом">
-      <div class="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 class="text-sm font-semibold text-slate-100">Аудиозахват</h2>
-          <p class="mt-1 text-xs text-slate-500">
-            {{ audioStatus.running ? "Служба захвата запущена" : "Захват остановлен" }}
-          </p>
-        </div>
-        <div class="flex flex-wrap gap-2">
-          <button
-            type="button"
-            class="rounded-lg bg-blue-500 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-400 disabled:cursor-not-allowed disabled:opacity-40"
-            :disabled="audioStatus.running || isStartingAudio || isStoppingAudio"
-            @click="appStore.startAudioCapture()"
-          >
-            {{ isStartingAudio ? "Запуск..." : "Начать захват" }}
-          </button>
-          <button
-            type="button"
-            class="rounded-lg border border-white/15 bg-slate-800 px-4 py-2.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
-            :disabled="!audioStatus.running || isStartingAudio || isStoppingAudio"
-            @click="appStore.stopAudioCapture()"
-          >
-            {{ isStoppingAudio ? "Остановка..." : "Остановить" }}
-          </button>
-        </div>
-      </div>
-
-      <p class="mt-5 text-xs leading-5 text-slate-500">
-        Захват системного звука и микрофона запускается только по нажатию кнопки.
-        Аудио не сохраняется на диск. При включении транскрипции системный звук передаётся Deepgram; микрофон остаётся локальным и не отправляется.
-      </p>
-
-      <p v-if="audioError" class="mt-3 rounded-lg border border-rose-400/20 bg-rose-400/10 px-3 py-2 text-xs text-rose-300" role="alert">
-        {{ audioError }}
-      </p>
-    </section>
-
-    <section class="mt-4 rounded-2xl border border-white/10 bg-slate-900/60 p-5" aria-label="Конфигурация языковой модели">
+    <nav class="mt-8 flex gap-2 border-b border-white/10 pb-2" aria-label="Основная навигация">
+      <button type="button" @click="activeTab = 'workspace'">Рабочий экран</button>
+      <button type="button" @click="activeTab = 'settings'">Настройки</button>
+      <button type="button" @click="activeTab = 'diagnostics'">Диагностика</button>
+    </nav>
+    <template v-if="activeTab === 'workspace'">
+      <section class="mx-auto mt-16 w-full max-w-3xl text-center">
+        <h1 class="text-3xl font-semibold text-white">Помощник собеседования</h1>
+        <p class="mt-3 text-sm text-slate-400">Захват звука, распознавание речи и подсказки запускаются одной кнопкой.</p>
+        <button type="button" class="mt-8 rounded-xl px-8 py-4 text-sm font-semibold text-white" :class="interviewRunning ? 'bg-rose-600' : 'bg-blue-500'" :disabled="isInterviewStarting || isInterviewStopping" @click="interviewRunning ? appStore.stopInterview() : appStore.startInterview()">{{ isInterviewStarting ? "Запуск..." : isInterviewStopping ? "Остановка..." : interviewRunning ? "Завершить собеседование" : "Начать захват" }}</button>
+        <p v-if="interviewError" class="mt-4 text-sm text-rose-300" role="alert">{{ interviewError }}</p>
+        <p v-if="llmError || llmStatus.error" class="mt-2 text-xs text-amber-300">{{ llmError || llmStatus.error }}</p>
+      </section>
+      <section class="mx-auto mt-10 w-full max-w-4xl rounded-2xl border border-white/10 bg-slate-900/60 p-6">
+        <p class="text-xs font-semibold uppercase text-blue-300">Последний вопрос интервьюера</p>
+        <p class="mt-4 min-h-16 whitespace-pre-wrap text-lg leading-8 text-slate-100">{{ detectedQuestions[0]?.text || "Ожидаю вопрос интервьюера…" }}</p>
+      </section>
+      <section class="mx-auto mt-4 w-full max-w-4xl rounded-2xl border border-emerald-400/15 bg-slate-900/70 p-6">
+        <p class="text-xs font-semibold uppercase text-emerald-300">Вариант ответа</p>
+        <p class="mt-4 min-h-28 whitespace-pre-wrap text-base leading-7 text-slate-100">{{ llmHints[0]?.text || "Подсказка появится после обнаружения вопроса." }}</p>
+        <p v-if="llmHints[0]?.question" class="mt-4 border-t border-white/10 pt-3 text-xs text-slate-500">Вопрос: {{ llmHints[0].question }}</p>
+      </section>
+    </template>
+    <template v-if="activeTab === 'settings'">
+    <section v-if="activeTab === 'settings'" class="mt-6 rounded-2xl border border-white/10 bg-slate-900/60 p-5" aria-label="Настройки провайдеров">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-sm font-semibold text-slate-100">Настройки провайдеров</h2>
@@ -242,14 +221,14 @@ onUnmounted(() => {
           <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-300">Распознавание речи · Deepgram Nova-3</h3>
           <div>
             <label for="deepgram-key" class="mb-1 block text-xs text-slate-400">API-ключ</label>
-            <input id="deepgram-key" v-model="deepgramAPIKeyInput" type="password" autocomplete="new-password" placeholder="Вставь ключ Deepgram" class="w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 outline-none focus:border-blue-400/50" />
+            <input id="deepgram-key" v-model="deepgramAPIKeyInput" type="text" autocomplete="off" spellcheck="false" placeholder="Вставь ключ Deepgram" class="w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 outline-none focus:border-blue-400/50" />
             <p class="mt-1 text-[11px] text-slate-500">{{ providerSettings.deepgramAPIKeyConfigured ? "Ключ сохранён в Windows Credential Manager. Пустое поле оставит его без изменений." : "Ключ ещё не сохранён." }}</p>
           </div>
           <div>
             <label for="deepgram-endpointing" class="mb-1 block text-xs text-slate-400">Пауза для завершения реплики (мс)</label>
             <input id="deepgram-endpointing" v-model.number="providerSettings.deepgramEndpointing" type="number" min="100" max="5000" step="50" class="w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 outline-none focus:border-blue-400/50" />
           </div>
-          <button v-if="providerSettings.deepgramAPIKeyConfigured" type="button" class="text-xs text-rose-300 hover:text-rose-200" @click="appStore.clearProviderCredential('deepgram')">Удалить ключ Deepgram</button>
+          <button v-if="providerSettings.deepgramAPIKeyConfigured" type="button" class="text-xs text-rose-300 hover:text-rose-200" @click="appStore.clearProviderCredential('deepgram')">Очистить сохранённый ключ Deepgram</button>
         </div>
         <div class="space-y-3">
           <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-300">Генерация подсказок · OpenAI-compatible</h3>
@@ -263,7 +242,7 @@ onUnmounted(() => {
           </div>
           <div>
             <label for="llm-key" class="mb-1 block text-xs text-slate-400">API-ключ</label>
-            <input id="llm-key" v-model="llmAPIKeyInput" type="password" autocomplete="new-password" placeholder="Вставь ключ LLM-провайдера" class="w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 outline-none focus:border-blue-400/50" />
+            <input id="llm-key" v-model="llmAPIKeyInput" type="text" autocomplete="off" spellcheck="false" placeholder="Вставь ключ LLM-провайдера" class="w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 outline-none focus:border-blue-400/50" />
             <p class="mt-1 text-[11px] text-slate-500">{{ providerSettings.llmApiKeyConfigured ? "Ключ сохранён в Windows Credential Manager. Пустое поле оставит его без изменений." : "Ключ ещё не сохранён (для локальных серверов может быть не нужен)." }}</p>
           </div>
           <div class="grid grid-cols-3 gap-2">
@@ -284,15 +263,14 @@ onUnmounted(() => {
             <input v-model="providerSettings.llmAllowInsecureLocalHttp" type="checkbox" class="mt-0.5 accent-blue-400" />
             Разрешить HTTP только для локального loopback-адреса (localhost / 127.0.0.1)
           </label>
-          <button v-if="providerSettings.llmApiKeyConfigured" type="button" class="text-xs text-rose-300 hover:text-rose-200" @click="appStore.clearProviderCredential('llm')">Удалить ключ LLM</button>
+          <button v-if="providerSettings.llmApiKeyConfigured" type="button" class="text-xs text-rose-300 hover:text-rose-200" @click="appStore.clearProviderCredential('llm')">Очистить сохранённый ключ LLM</button>
         </div>
       </div>
       <div class="mt-4 flex flex-wrap items-center gap-3">
         <button type="button" class="rounded-lg bg-blue-500 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-400 disabled:opacity-40" :disabled="isLoadingProviderSettings || isSavingProviderSettings" @click="appStore.saveProviderSettings()">
           {{ isSavingProviderSettings ? "Сохранение..." : "Сохранить настройки" }}
         </button>
-        <span class="text-[11px] text-amber-300">Изменения вступят в силу после перезапуска приложения.</span>
-        <span v-if="providerSettingsSaved" class="text-[11px] text-emerald-300">Настройки сохранены.</span>
+        <span v-if="providerSettingsSaved" class="text-[11px] text-amber-300">Настройки сохранены. Перезапусти приложение, чтобы применить изменения.</span>
       </div>
       <p class="mt-2 text-[11px] leading-5 text-slate-500">
         API-ключи передаются напрямую Go backend и сохраняются в Windows Credential Manager. Они не записываются в профиль SQLite и не возвращаются интерфейсу. Пустое поле ключа не удаляет ранее сохранённый ключ.
@@ -303,27 +281,9 @@ onUnmounted(() => {
         <p>Модель: <span class="text-slate-200">{{ llmStatus.model || "не выбрана" }}</span></p>
       </div>
       <p class="mt-3 text-xs leading-5 text-slate-500">
-        Пока подсказки выключены, данные в LLM не отправляются. При включении выбранному провайдеру передаются
-        текст обнаруженного вопроса и ограниченный по размеру текст сохранённого резюме и вакансии (если они заполнены).
-        Аудио, микрофон и полный транскрипт не отправляются. Между запросами выдерживается минимум 3 секунды;
-        когда новый вопрос допускается к отправке, предыдущая генерация отменяется. API-ключ остаётся в Go backend.
+        При включённой LLM выбранному провайдеру передаются текст обнаруженного вопроса и ограниченный по размеру текст сохранённого резюме и вакансии (если они заполнены). Аудио, микрофон и полный транскрипт не отправляются. Между запросами выдерживается минимум 3 секунды; предыдущая генерация отменяется при обработке нового вопроса.
       </p>
-      <div class="mt-3 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          class="rounded-lg px-3 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40"
-          :class="llmStatus.enabled ? 'border border-white/15 bg-slate-800 text-slate-200 hover:bg-slate-700' : 'bg-blue-500 text-white hover:bg-blue-400'"
-          :disabled="llmStatus.state === 'unconfigured' || llmStatus.state === 'invalid' || isTogglingLLM"
-          @click="appStore.setLLMGenerationEnabled(!llmStatus.enabled)"
-        >
-          {{ isTogglingLLM ? "Применение..." : llmStatus.enabled ? "Выключить подсказки" : "Включить подсказки" }}
-        </button>
-        <span v-if="llmStatus.enabled" class="text-xs text-amber-300">Текст вопросов и сохранённый профиль будут отправляться внешнему провайдеру.</span>
-      </div>
-      <p v-if="llmError || llmStatus.error" class="mt-3 text-xs text-rose-300" role="alert">{{ llmError || llmStatus.error }}</p>
     </section>
-
-
     <section class="mt-4 rounded-2xl border border-white/10 bg-slate-900/60 p-5" aria-label="Профиль кандидата">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -394,6 +354,47 @@ onUnmounted(() => {
         </button>
       </div>
       <p v-if="profileError" class="mt-3 text-xs text-rose-300" role="alert">{{ profileError }}</p>
+    </section>
+
+
+    </template>
+    <template v-if="activeTab === 'diagnostics'">
+    <section class="mt-10 rounded-2xl border border-white/10 bg-slate-900/60 p-5" aria-label="Управление аудиозахватом">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-100">Аудиозахват</h2>
+          <p class="mt-1 text-xs text-slate-500">
+            {{ audioStatus.running ? "Служба захвата запущена" : "Захват остановлен" }}
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button
+            type="button"
+            class="rounded-lg bg-blue-500 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-400 disabled:cursor-not-allowed disabled:opacity-40"
+            :disabled="audioStatus.running || isStartingAudio || isStoppingAudio"
+            @click="appStore.startAudioCapture()"
+          >
+            {{ isStartingAudio ? "Запуск..." : "Начать захват" }}
+          </button>
+          <button
+            type="button"
+            class="rounded-lg border border-white/15 bg-slate-800 px-4 py-2.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+            :disabled="!audioStatus.running || isStartingAudio || isStoppingAudio"
+            @click="appStore.stopAudioCapture()"
+          >
+            {{ isStoppingAudio ? "Остановка..." : "Остановить" }}
+          </button>
+        </div>
+      </div>
+
+      <p class="mt-5 text-xs leading-5 text-slate-500">
+        Захват системного звука и микрофона запускается только по нажатию кнопки.
+        Аудио не сохраняется на диск. При включении транскрипции системный звук передаётся Deepgram; микрофон остаётся локальным и не отправляется.
+      </p>
+
+      <p v-if="audioError" class="mt-3 rounded-lg border border-rose-400/20 bg-rose-400/10 px-3 py-2 text-xs text-rose-300" role="alert">
+        {{ audioError }}
+      </p>
     </section>
 
     <section class="mt-4 grid gap-4 md:grid-cols-2" aria-label="Состояние аудиопотоков">
@@ -528,37 +529,8 @@ onUnmounted(() => {
       </article>
     </section>
 
-    <section class="mt-4 rounded-2xl border border-white/10 bg-slate-900/50 p-5" aria-label="Подсказки LLM">
-      <div class="flex items-center justify-between gap-3">
-        <h2 class="text-sm font-semibold text-slate-100">Подсказки к ответам</h2>
-        <span class="text-[11px] text-slate-500">{{ llmHints.length }}</span>
-      </div>
-      <p class="mt-1 text-xs text-slate-500">
-        Краткие варианты формулировок. Проверяй их и адаптируй под свой реальный опыт.
-      </p>
-      <div class="mt-4 max-h-80 space-y-3 overflow-y-auto rounded-xl border border-white/10 p-3">
-        <p v-if="llmHints.length === 0" class="py-5 text-center text-xs text-slate-500">
-          Подсказки появятся после включения LLM и обнаружения потенциального вопроса.
-        </p>
-        <article v-for="(hint, index) in llmHints" :key="index" class="rounded-lg border border-emerald-400/10 bg-emerald-400/5 p-3">
-          <p class="text-xs text-slate-500">Вопрос: {{ hint.question }}</p>
-          <p class="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-100">{{ hint.text }}</p>
-        </article>
-      </div>
-    </section>
 
-    <footer class="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5">
-      <p class="max-w-2xl text-xs leading-5 text-slate-500">
-        Аудиозахват запускается только по явному действию пользователя.
-      </p>
-      <button
-        type="button"
-        class="rounded-lg border border-blue-400/30 bg-blue-400/10 px-3 py-2 text-xs font-medium text-blue-200 transition hover:bg-blue-400/20 disabled:cursor-wait disabled:opacity-50"
-        :disabled="isChecking"
-        @click="appStore.checkBackend()"
-      >
-        {{ isChecking ? "Проверка..." : "Проверить backend" }}
-      </button>
-    </footer>
+    </template>
+    <footer class="mt-8 border-t border-white/10 pt-5"><button type="button" :disabled="isChecking" @click="appStore.checkBackend()">{{ isChecking ? "Проверка..." : "Проверить backend" }}</button></footer>
   </main>
 </template>

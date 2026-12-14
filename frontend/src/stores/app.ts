@@ -193,6 +193,10 @@ export const useAppStore = defineStore("app", () => {
   const isStartingTranscription = ref(false);
   const isStoppingTranscription = ref(false);
   const transcriptionError = ref("");
+  const isInterviewStarting = ref(false);
+  const isInterviewStopping = ref(false);
+  const interviewError = ref("");
+  const interviewRunning = ref(false);
 
 
   async function refreshCandidateProfile(): Promise<void> {
@@ -414,6 +418,79 @@ export const useAppStore = defineStore("app", () => {
     }
   }
 
+
+  async function startInterview(): Promise<void> {
+    if (isInterviewStarting.value || isInterviewStopping.value || interviewRunning.value) return;
+    isInterviewStarting.value = true;
+    interviewError.value = "";
+    audioError.value = "";
+    transcriptionError.value = "";
+    llmError.value = "";
+    try {
+      if (!audioStatus.value.running) {
+        await AppService.StartAudioCapture();
+        await refreshAudioStatus();
+      }
+      if (!audioStatus.value.running || audioStatus.value.system.state !== "active") {
+        throw new Error(audioError.value || audioStatus.value.system.lastError || "Не удалось запустить системный аудиопоток");
+      }
+
+      if (transcriptionStatus.value.state !== "active" && transcriptionStatus.value.state !== "connecting") {
+        await AppService.StartTranscription();
+        await refreshTranscriptionStatus();
+      }
+      if (transcriptionStatus.value.state === "failed") {
+        throw new Error(transcriptionError.value || "Не удалось подключить распознавание речи");
+      }
+
+      // LLM is best-effort: a missing or unavailable provider must not stop audio/STT.
+      try {
+        await AppService.EnableLLMGeneration();
+        await refreshLLMStatus();
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "LLM не удалось включить";
+        llmError.value = message;
+        await refreshLLMStatus();
+        llmError.value = message;
+      }
+      interviewRunning.value = true;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Не удалось начать собеседование";
+      interviewError.value = message;
+      // Do not leave a half-started capture running when STT could not start.
+      try { await AppService.StopTranscription(); } catch { /* preserve the start error */ }
+      try { await AppService.StopAudioCapture(); } catch { /* preserve the start error */ }
+      await refreshAudioStatus();
+      await refreshTranscriptionStatus();
+      await refreshLLMStatus();
+    } finally {
+      isInterviewStarting.value = false;
+    }
+  }
+
+  async function stopInterview(): Promise<void> {
+    if (isInterviewStarting.value || isInterviewStopping.value) return;
+    isInterviewStopping.value = true;
+    interviewError.value = "";
+    try {
+      // StopTranscription disables LLM and cancels any in-flight generation.
+      await AppService.StopTranscription();
+      await AppService.StopAudioCapture();
+      await refreshTranscriptionStatus();
+      await refreshAudioStatus();
+      await refreshLLMStatus();
+      interviewRunning.value = false;
+    } catch (error) {
+      interviewError.value = error instanceof Error ? error.message : "Не удалось полностью остановить захват";
+      await refreshAudioStatus();
+      await refreshTranscriptionStatus();
+      await refreshLLMStatus();
+      interviewRunning.value = audioStatus.value.running || transcriptionStatus.value.state !== "stopped";
+    } finally {
+      isInterviewStopping.value = false;
+    }
+  }
+
   async function startAudioCapture(): Promise<void> {
     isStartingAudio.value = true;
     audioError.value = "";
@@ -472,6 +549,12 @@ export const useAppStore = defineStore("app", () => {
     isStartingTranscription,
     isStoppingTranscription,
     transcriptionError,
+    isInterviewStarting,
+    isInterviewStopping,
+    interviewError,
+    interviewRunning,
+    startInterview,
+    stopInterview,
     checkBackend,
     refreshAudioStatus,
     updateAudioStatus,
