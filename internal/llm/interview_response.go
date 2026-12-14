@@ -110,6 +110,9 @@ func StreamInterviewResponseExcluding(ctx context.Context, provider Provider, me
 		parser.add(raw)
 	}
 	if parser.invalidQuestion {
+		if parser.invalidReason == "extracted question was already processed" {
+			return InterviewResponse{Classification:ClassificationOtherQuestion}, nil
+		}
 		if parser.invalidReason != "" { return InterviewResponse{}, errors.New(parser.invalidReason) }
 		return InterviewResponse{}, errors.New("extracted question is not present in the current turn")
 	}
