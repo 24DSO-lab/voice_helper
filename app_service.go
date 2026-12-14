@@ -142,6 +142,7 @@ type fluxTurnSnapshot struct {
 
 const (
 	fluxQuestionInitialDelay = 650 * time.Millisecond
+	fluxQuestionFollowUpDelay = 300 * time.Millisecond
 	fluxQuestionQueueLimit = 8
 	maxFluxSnapshotRunes = 4000
 )
@@ -569,7 +570,9 @@ func (s *AppService) handleCompletedTurnWithExclusions(turn string, recent, excl
 				}
 				event := QuestionEvent{Source:"system",Text:value,Reason:"llm_semantic_classifier"}
 				if currentApp != nil { currentApp.Event.Emit("question:detected",event) }
-				s.recordDiagnostic("question_event_emitted",map[string]any{"generation":generation,"text":value,"reason":"llm_semantic_classifier"})
+				s.recordDiagnostic("question_event_emitted",map[string]any{
+					"generation":generation,"turn_index":s.currentFluxTurnIndex(),"text":value,"reason":"llm_semantic_classifier",
+				})
 			},
 			func(delta string) {
 				if delta == "" { return }
@@ -740,7 +743,7 @@ func (s *AppService) finishFluxTurnAnalysis(index int, snapshot string, result l
 		needsNext = state.needsNextQuestion || snapshotChanged
 		processedCount = len(state.processedQuestions)
 	}
-	if needsNext { s.scheduleFluxAnalysisLocked(100 * time.Millisecond) }
+	if needsNext { s.scheduleFluxAnalysisLocked(fluxQuestionFollowUpDelay) }
 	s.mu.Unlock()
 
 	fields := map[string]any{
@@ -751,6 +754,12 @@ func (s *AppService) finishFluxTurnAnalysis(index int, snapshot string, result l
 	}
 	if requestErr != nil { fields["error"] = requestErr.Error() }
 	s.recordDiagnostic("flux_question_analysis_finished", fields)
+}
+
+func (s *AppService) currentFluxTurnIndex() int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.fluxActiveTurnIndex
 }
 
 func normalizeFluxQuestion(value string) string {
