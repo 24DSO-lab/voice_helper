@@ -122,3 +122,37 @@ func TestAddDetailedReportsDuplicateUtterance(t *testing.T) {
 		t.Fatalf("expected duplicate result, got %+v, complete=%v", second, complete)
 	}
 }
+
+func TestAddFinalSegmentDoesNotWaitForSpeechBoundary(t *testing.T) {
+	d := New()
+	if _, _, ok := d.AddFinalSegment("Какие контейнеры", false); ok {
+		t.Fatal("interim hypothesis must not be classified")
+	}
+	first, recent, ok := d.AddFinalSegment("Следующий вопрос вытекает из первого.", true)
+	if !ok || first != "Следующий вопрос вытекает из первого." || len(recent) != 0 {
+		t.Fatalf("unexpected first stable segment: text=%q recent=%v ok=%v", first, recent, ok)
+	}
+	second, recent, ok := d.AddFinalSegment("Какие контейнеры бывают внутри одного пода?", true)
+	if !ok || second != "Какие контейнеры бывают внутри одного пода?" {
+		t.Fatalf("unexpected second stable segment: text=%q ok=%v", second, ok)
+	}
+	if len(recent) != 1 || recent[0] != first {
+		t.Fatalf("recent context = %v, want previous stable segment", recent)
+	}
+}
+
+func TestAddFinalSegmentSuppressesOnlyConsecutiveDuplicates(t *testing.T) {
+	d := New()
+	if _, _, ok := d.AddFinalSegment("Как работает DNS?", true); !ok {
+		t.Fatal("first segment was not accepted")
+	}
+	if _, _, ok := d.AddFinalSegment("Как работает DNS?", true); ok {
+		t.Fatal("consecutive duplicate segment was accepted")
+	}
+	if _, _, ok := d.AddFinalSegment("Продолжим.", true); !ok {
+		t.Fatal("different segment was not accepted")
+	}
+	if _, _, ok := d.AddFinalSegment("Как работает DNS?", true); !ok {
+		t.Fatal("same question after intervening speech should be accepted")
+	}
+}
