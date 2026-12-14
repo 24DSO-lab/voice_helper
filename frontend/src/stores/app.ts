@@ -174,7 +174,7 @@ export const useAppStore = defineStore("app", () => {
     state: "unconfigured", provider: "OpenAI-compatible", enabled: false, transmissionEnabled: false,
   });
   const transcriptionStatus = ref<TranscriptionStatus>({
-    state: "stopped", provider: "Deepgram Nova-3", source: "system",
+    state: "stopped", provider: "Deepgram Flux STT", source: "system",
   });
   const transcript = ref<TranscriptEvent[]>([]);
   const detectedQuestions = ref<QuestionEvent[]>([]);
@@ -186,7 +186,7 @@ export const useAppStore = defineStore("app", () => {
   const isTogglingLLM = ref(false);
   const llmError = ref("");
   const providerSettings = ref<ProviderSettings>({
-    deepgramEndpointing: 400, deepgramAPIKeyConfigured: false,
+    deepgramEndpointing: 5000, deepgramAPIKeyConfigured: false,
     llmBaseUrl: "", llmModel: "", llmTimeout: "30s", llmMaxTokens: 256,
     llmTemperature: 0.2, llmAllowInsecureLocalHttp: false, llmApiKeyConfigured: false,
   });

@@ -46,14 +46,14 @@ Status describes the current state of the decision and its implementation. Use t
 | [0004](0004-wasapi-audio-capture-architecture.md) | Capture system audio and microphone as independent Go-managed streams | In Progress |
 | [0005](0005-go-audio-engine-lifecycle.md) | Introduce a Go-owned Audio Engine with bounded source-specific PCM delivery | In Progress |
 | [0006](0006-go-streaming-transcription-pipeline.md) | Add a Go-owned streaming transcription pipeline | In Progress |
-| [0007](0007-deepgram-nova3-multilingual.md) | Select Deepgram Nova-3 Multilingual for the first streaming STT adapter | Accepted (stream topology narrowed by ADR-0008) |
+| [0007](0007-deepgram-nova3-multilingual.md) | Select Deepgram Nova-3 Multilingual for the first streaming STT adapter | Superseded by ADR-0015 |
 | [0008](0008-system-audio-only-stt.md) | Transcribe system audio only in the MVP; keep microphone audio local | In Progress |
 | [0009](0009-potential-question-detection.md) | Detect potential questions from finalized system-audio utterances | Superseded by ADR-0013 |
 | [0010](0010-openai-compatible-llm-api.md) | Use an OpenAI-compatible Chat Completions API for interchangeable LLM providers | In Progress |
 | [0011](0011-local-candidate-profile.md) | Store a local candidate profile for contextual LLM hints | In Progress |
 | [0012](0012-provider-settings-and-credentials.md) | Store provider settings locally and API keys in Windows Credential Manager | Accepted |
-| [0013](0013-llm-semantic-question-classification.md) | Use LLM semantic classification for interview-question detection | In Progress |
-| [0014](0014-local-diagnostic-session-logging.md) | Write local structured diagnostic logs for transcription sessions | In Progress |
+| [0013](0013-llm-semantic-question-classification.md) | Use LLM semantic classification for interview-question detection | Superseded by ADR-0015 |
+| [0014](0014-local-diagnostic-session-logging.md) | Write local structured diagnostic logs for transcription sessions | In Progress |\n| [0015](0015-flux-conversational-stt-pipeline.md) | Use Flux conversational STT and a single streaming response pipeline | In Progress |
 
 ## ADR template
 

@@ -1,6 +1,6 @@
 # ADR-0013: Use LLM semantic classification for interview-question detection
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0015](0015-flux-conversational-stt-pipeline.md)
 - **Date:** 2026-12-14
 - **Deciders:** Project maintainers
 - **Related:** [ADR-0006](0006-go-streaming-transcription-pipeline.md), [ADR-0008](0008-system-audio-only-stt.md), [ADR-0009](0009-potential-question-detection.md), [ADR-0010](0010-openai-compatible-llm-api.md), [ADR-0012](0012-provider-settings-and-credentials.md)
