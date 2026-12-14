@@ -131,11 +131,28 @@ type chatCompletionsResponse struct {
 		Message struct {
 			Content string `json:"content"`
 		} `json:"message"`
+		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
+	Usage struct {
+		CompletionTokens int `json:"completion_tokens"`
+	} `json:"usage"`
 }
 
 // Complete sends a bounded, non-streaming Chat Completions request.
 func (p *OpenAICompatibleProvider) Complete(ctx context.Context, messages []Message) (string, error) {
+	return p.completeWithMaxTokens(ctx, messages, p.maxTokens)
+}
+
+// CompleteWithMaxTokens allows structured tasks such as classification to
+// reserve enough output budget without increasing the hint-generation budget.
+func (p *OpenAICompatibleProvider) CompleteWithMaxTokens(ctx context.Context, messages []Message, maxTokens int) (string, error) {
+	if maxTokens < 1 || maxTokens > maxConfiguredTokens {
+		return "", fmt.Errorf("LLM max tokens must be between 1 and %d", maxConfiguredTokens)
+	}
+	return p.completeWithMaxTokens(ctx, messages, maxTokens)
+}
+
+func (p *OpenAICompatibleProvider) completeWithMaxTokens(ctx context.Context, messages []Message, maxTokens int) (string, error) {
 	if len(messages) == 0 {
 		return "", errors.New("LLM messages are required")
 	}
@@ -152,7 +169,7 @@ func (p *OpenAICompatibleProvider) Complete(ctx context.Context, messages []Mess
 
 	payload, err := json.Marshal(chatCompletionsRequest{
 		Model: p.model, Messages: messages,
-		Temperature: p.temperature, MaxTokens: p.maxTokens,
+		Temperature: p.temperature, MaxTokens: maxTokens,
 	})
 	if err != nil {
 		return "", errors.New("could not encode LLM request")
@@ -198,7 +215,8 @@ func (p *OpenAICompatibleProvider) Complete(ctx context.Context, messages []Mess
 	}
 	content := strings.TrimSpace(decoded.Choices[0].Message.Content)
 	if content == "" {
-		return "", errors.New("LLM provider returned an empty completion")
+		choice := decoded.Choices[0]
+		return "", fmt.Errorf("LLM provider returned an empty completion (finish_reason=%q, completion_tokens=%d)", choice.FinishReason, decoded.Usage.CompletionTokens)
 	}
 	return content, nil
 }
