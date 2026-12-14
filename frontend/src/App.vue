@@ -135,7 +135,8 @@ onMounted(() => {
     stopAudioListening();
     stopTranscriptionStatusListening();
     stopTranscriptListening();
-    stopQuestionListening();\n    stopQuestionResetListening();
+    stopQuestionListening();
+    stopQuestionResetListening();
     stopLLMStatusListening();
     stopLLMHintListening();
   };
