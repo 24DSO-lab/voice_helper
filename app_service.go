@@ -193,19 +193,28 @@ func (s *AppService) stopDiagnosticLog(reason string) {
 
 func diagnosticMessages(messages []llm.Message, candidate profile.Profile) []map[string]string {
 	result := make([]map[string]string, 0, len(messages))
-	resume := strings.TrimSpace(candidate.ResumeText)
-	vacancy := strings.TrimSpace(candidate.VacancyText)
+	resume := diagnosticProfileText(candidate.ResumeText, 6000)
+	vacancy := diagnosticProfileText(candidate.VacancyText, 4000)
 	for _, message := range messages {
 		content := message.Content
 		if resume != "" {
-			content = strings.ReplaceAll(content, resume, fmt.Sprintf("[РЕЗЮМЕ СКРЫТО В ЛОГЕ: %d символов]", len([]rune(resume))))
+			content = strings.ReplaceAll(content, resume, fmt.Sprintf("[РЕЗЮМЕ СКРЫТО В ЛОГЕ: %d символов]", len([]rune(strings.TrimSpace(candidate.ResumeText)))))
 		}
 		if vacancy != "" {
-			content = strings.ReplaceAll(content, vacancy, fmt.Sprintf("[ВАКАНСИЯ СКРЫТА В ЛОГЕ: %d символов]", len([]rune(vacancy))))
+			content = strings.ReplaceAll(content, vacancy, fmt.Sprintf("[ВАКАНСИЯ СКРЫТА В ЛОГЕ: %d символов]", len([]rune(strings.TrimSpace(candidate.VacancyText)))))
 		}
 		result = append(result, map[string]string{"role": message.Role, "content": content})
 	}
 	return result
+}
+
+func diagnosticProfileText(value string, limit int) string {
+	value = strings.TrimSpace(value)
+	runes := []rune(value)
+	if len(runes) > limit {
+		return string(runes[:limit]) + "\n[текст сокращён до установленного лимита]"
+	}
+	return value
 }
 
 func (s *AppService) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
@@ -482,6 +491,7 @@ func (s *AppService) handleDetectedQuestion(question QuestionEvent) {
 		fields := map[string]any{
 			"generation": generation,
 			"duration_ms": time.Since(started).Milliseconds(),
+			"success": requestErr == nil,
 			"response": hint,
 		}
 		if requestErr != nil {
