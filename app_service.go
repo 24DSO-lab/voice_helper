@@ -3,15 +3,18 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/24dso-lab/voice_helper/internal/audio"
+	"github.com/24dso-lab/voice_helper/internal/diagnostics"
 	"github.com/24dso-lab/voice_helper/internal/llm"
 	"github.com/24dso-lab/voice_helper/internal/profile"
 	"github.com/24dso-lab/voice_helper/internal/providersettings"
@@ -39,6 +42,9 @@ type AppService struct {
 	llmCancel context.CancelFunc
 	llmGeneration uint64
 	llmLastRequest time.Time
+	diagnosticLogger *diagnostics.Logger
+	diagnosticLogPath string
+	diagnosticLogError string
 	profileDB *sql.DB
 	profileStore *profile.SQLiteStore
 }
@@ -103,6 +109,101 @@ type CandidateProfile struct {
 	ResumeText string `json:"resumeText"`
 	VacancyText string `json:"vacancyText"`
 	UpdatedAt string `json:"updatedAt,omitempty"`
+}
+
+type DiagnosticLogStatus struct {
+	Active bool `json:"active"`
+	Path string `json:"path,omitempty"`
+	Error string `json:"error,omitempty"`
+}
+
+// GetDiagnosticLogStatus exposes the current local diagnostic log location.
+func (s *AppService) GetDiagnosticLogStatus() DiagnosticLogStatus {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return DiagnosticLogStatus{
+		Active: s.diagnosticLogger != nil,
+		Path: s.diagnosticLogPath,
+		Error: s.diagnosticLogError,
+	}
+}
+
+func (s *AppService) startDiagnosticLog(fields map[string]any) {
+	localAppData := strings.TrimSpace(os.Getenv("LOCALAPPDATA"))
+	if localAppData == "" {
+		s.mu.Lock()
+		s.diagnosticLogError = "LOCALAPPDATA is unavailable; diagnostic log was not created"
+		s.mu.Unlock()
+		return
+	}
+	logger, err := diagnostics.New(filepath.Join(localAppData, "Voice Helper", "logs"))
+	if err != nil {
+		s.mu.Lock()
+		s.diagnosticLogError = err.Error()
+		s.mu.Unlock()
+		return
+	}
+	s.mu.Lock()
+	if s.diagnosticLogger != nil {
+		s.mu.Unlock()
+		_ = logger.Close()
+		return
+	}
+	s.diagnosticLogger = logger
+	s.diagnosticLogPath = logger.Path()
+	s.diagnosticLogError = ""
+	s.mu.Unlock()
+	s.recordDiagnostic("transcription_started", fields)
+}
+
+func (s *AppService) recordDiagnostic(event string, fields map[string]any) {
+	s.mu.RLock()
+	logger := s.diagnosticLogger
+	s.mu.RUnlock()
+	if logger == nil {
+		return
+	}
+	if err := logger.Record(event, fields); err != nil {
+		s.mu.Lock()
+		s.diagnosticLogError = err.Error()
+		s.mu.Unlock()
+	}
+}
+
+func (s *AppService) stopDiagnosticLog(reason string) {
+	s.mu.Lock()
+	logger := s.diagnosticLogger
+	s.diagnosticLogger = nil
+	if logger != nil {
+		s.diagnosticLogPath = logger.Path()
+	}
+	s.mu.Unlock()
+	if logger == nil {
+		return
+	}
+	_ = logger.Record("transcription_stopped", map[string]any{"reason": reason})
+	if err := logger.Close(); err != nil {
+		s.mu.Lock()
+		s.diagnosticLogError = err.Error()
+		s.mu.Unlock()
+	}
+}
+
+func diagnosticMessages(messages []llm.Message, candidate profile.Profile) []map[string]string {
+	result := make([]map[string]string, 0, len(messages))
+	resume := strings.TrimSpace(candidate.ResumeText)
+	vacancy := strings.TrimSpace(candidate.VacancyText)
+	for _, message := range messages {
+		content := message.Content
+		if resume != "" {
+			content = strings.ReplaceAll(content, resume, fmt.Sprintf("[РЕЗЮМЕ СКРЫТО В ЛОГЕ: %d символов]", len([]rune(resume))))
+		}
+		if vacancy != "" {
+			content = strings.ReplaceAll(content, vacancy, fmt.Sprintf("[ВАКАНСИЯ СКРЫТА В ЛОГЕ: %d символов]", len([]rune(vacancy))))
+		}
+		result = append(result, map[string]string{"role": message.Role, "content": content})
+	}
+	return result
 }
 
 func (s *AppService) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
@@ -308,37 +409,77 @@ const llmRequestInterval = 3 * time.Second
 
 func (s *AppService) handleDetectedQuestion(question QuestionEvent) {
 	s.mu.Lock()
-	if !s.llmEnabled || s.llmProvider == nil || s.ctx == nil {
+	if !s.llmEnabled {
 		s.mu.Unlock()
+		s.recordDiagnostic("llm_hint_skipped", map[string]any{"reason": "llm_disabled", "question": question.Text})
+		return
+	}
+	if s.llmProvider == nil {
+		s.mu.Unlock()
+		s.recordDiagnostic("llm_hint_skipped", map[string]any{"reason": "provider_unavailable", "question": question.Text})
+		return
+	}
+	if s.ctx == nil {
+		s.mu.Unlock()
+		s.recordDiagnostic("llm_hint_skipped", map[string]any{"reason": "application_context_unavailable", "question": question.Text})
 		return
 	}
 	now := time.Now()
 	if !s.llmLastRequest.IsZero() && now.Sub(s.llmLastRequest) < llmRequestInterval {
+		remaining := llmRequestInterval - now.Sub(s.llmLastRequest)
 		s.mu.Unlock()
+		s.recordDiagnostic("llm_hint_skipped", map[string]any{"reason": "rate_limited", "retry_after_ms": remaining.Milliseconds(), "question": question.Text})
 		return
 	}
-	if s.llmCancel != nil {
-		s.llmCancel()
-	}
+	oldCancel := s.llmCancel
+	oldGeneration := s.llmGeneration
 	s.llmGeneration++
 	generation := s.llmGeneration
 	ctx, cancel := context.WithCancel(s.ctx)
 	s.llmCancel = cancel
 	s.llmLastRequest = now
 	provider := s.llmProvider
+	status := s.llmStatus
 	s.llmStatus.State = "generating"
 	s.llmStatus.Error = ""
 	s.mu.Unlock()
+	if oldCancel != nil {
+		oldCancel()
+		s.recordDiagnostic("llm_hint_cancelled", map[string]any{"generation": oldGeneration, "reason": "superseded_by_new_question"})
+	}
 	s.publishLLMStatus()
 
-	messages, err := llm.BuildHintMessages(question.Text, s.candidateProfileForHints())
+	candidate := s.candidateProfileForHints()
+	messages, err := llm.BuildHintMessages(question.Text, candidate)
 	if err != nil {
+		s.recordDiagnostic("llm_hint_request_rejected", map[string]any{"generation": generation, "reason": err.Error(), "question": question.Text})
 		s.finishLLMGeneration(generation, question.Text, "", err)
 		return
 	}
+	requestBytes, _ := json.Marshal(messages)
+	s.recordDiagnostic("llm_hint_request_started", map[string]any{
+		"generation": generation,
+		"provider": status.Provider,
+		"model": status.Model,
+		"question": question.Text,
+		"messages": diagnosticMessages(messages, candidate),
+		"request_bytes": len(requestBytes),
+		"resume_context_chars": len([]rune(strings.TrimSpace(candidate.ResumeText))),
+		"vacancy_context_chars": len([]rune(strings.TrimSpace(candidate.VacancyText))),
+	})
+	started := time.Now()
 	go func() {
-		hint, err := provider.Complete(ctx, messages)
-		s.finishLLMGeneration(generation, question.Text, hint, err)
+		hint, requestErr := provider.Complete(ctx, messages)
+		fields := map[string]any{
+			"generation": generation,
+			"duration_ms": time.Since(started).Milliseconds(),
+			"response": hint,
+		}
+		if requestErr != nil {
+			fields["error"] = requestErr.Error()
+		}
+		s.recordDiagnostic("llm_hint_request_finished", fields)
+		s.finishLLMGeneration(generation, question.Text, hint, requestErr)
 	}()
 }
 
