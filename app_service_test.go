@@ -100,7 +100,7 @@ func TestLLMGenerationRequiresExplicitEnable(t *testing.T) {
 	}
 	service := newLLMTestService(provider)
 
-	service.handleDetectedQuestion(QuestionEvent{Text: "Как работает Go?"})
+	service.handleCompletedTurn("Как работает Go?", nil)
 	select {
 	case <-provider.calls:
 		t.Fatal("provider called while LLM generation is disabled")
@@ -113,7 +113,7 @@ func TestLLMGenerationRequiresExplicitEnable(t *testing.T) {
 	if status := service.GetLLMStatus(); !status.Enabled || !status.TransmissionEnabled {
 		t.Fatalf("LLM status after enabling = %+v", status)
 	}
-	service.handleDetectedQuestion(QuestionEvent{Text: "Как работает Go?"})
+	service.handleCompletedTurn("Как работает Go?", nil)
 	select {
 	case messages := <-provider.calls:
 		if len(messages) != 2 || !strings.Contains(messages[1].Content, "Как работает Go?") {
@@ -125,7 +125,7 @@ func TestLLMGenerationRequiresExplicitEnable(t *testing.T) {
 	_ = service.DisableLLMGeneration()
 }
 
-func TestLLMGenerationRateLimitAndStaleRequestCancellation(t *testing.T) {
+func TestLLMGenerationCancelsStaleTurnWhenNewTurnArrives(t *testing.T) {
 	provider := &blockingHintProvider{
 		calls: make(chan []llm.Message, 2),
 		contexts: make(chan context.Context, 2),
@@ -135,21 +135,11 @@ func TestLLMGenerationRateLimitAndStaleRequestCancellation(t *testing.T) {
 		t.Fatalf("EnableLLMGeneration() error = %v", err)
 	}
 
-	service.handleDetectedQuestion(QuestionEvent{Text: "Первый вопрос?"})
+	service.handleCompletedTurn("Первый вопрос?", nil)
 	firstCtx := <-provider.contexts
 	<-provider.calls
 
-	service.handleDetectedQuestion(QuestionEvent{Text: "Слишком ранний вопрос?"})
-	select {
-	case <-provider.calls:
-		t.Fatal("rate-limited question unexpectedly triggered a request")
-	case <-time.After(30 * time.Millisecond):
-	}
-
-	service.mu.Lock()
-	service.llmLastRequest = time.Now().Add(-llmRequestInterval)
-	service.mu.Unlock()
-	service.handleDetectedQuestion(QuestionEvent{Text: "Следующий вопрос?"})
+	service.handleCompletedTurn("Следующий вопрос?", nil)
 
 	select {
 	case <-firstCtx.Done():
@@ -323,10 +313,10 @@ func (p *blockingClassifierProvider) Complete(ctx context.Context, messages []ll
 	return "", ctx.Err()
 }
 
-func TestSemanticClassificationRunsOnlyWhenLLMEnabledAndCancelsOnDisable(t *testing.T) {
+func TestSingleCallInterviewPipelineRunsOnlyWhenLLMEnabledAndCancelsOnDisable(t *testing.T) {
 	provider := &blockingClassifierProvider{calls: make(chan []llm.Message, 1), contexts: make(chan context.Context, 1)}
 	service := newLLMTestService(provider)
-	service.classifyStableSegment("Твоя задача рассказать, как запрос попадёт в приложение.", nil)
+	service.handleCompletedTurn("Твоя задача рассказать, как запрос попадёт в приложение.", nil)
 	select {
 	case <-provider.calls:
 		t.Fatal("classifier called while LLM is disabled")
@@ -335,15 +325,15 @@ func TestSemanticClassificationRunsOnlyWhenLLMEnabledAndCancelsOnDisable(t *test
 	if err := service.EnableLLMGeneration(); err != nil {
 		t.Fatalf("EnableLLMGeneration() error = %v", err)
 	}
-	service.classifyStableSegment("Твоя задача рассказать, как запрос попадёт в приложение.", nil)
+	service.handleCompletedTurn("Твоя задача рассказать, как запрос попадёт в приложение.", nil)
 	var request []llm.Message
 	select {
 	case request = <-provider.calls:
 	case <-time.After(time.Second):
-		t.Fatal("semantic classifier was not called after explicit enable")
+		t.Fatal("single-call provider was not called after explicit enable")
 	}
 	if len(request) != 2 || !strings.Contains(request[1].Content, "Твоя задача рассказать") {
-		t.Fatalf("unexpected classifier prompt: %+v", request)
+		t.Fatalf("unexpected single-call interview prompt: %+v", request)
 	}
 	ctx := <-provider.contexts
 	_ = service.DisableLLMGeneration()
