@@ -80,8 +80,8 @@ The user must explicitly start the interview workflow before audio is transmitte
 - [x] Batch PCM into 80 ms frames and flush the remainder safely on stream stop.
 - [x] Migrate the UI's end-of-turn setting and legacy Nova timeout values to a valid Flux timeout.
 - [ ] Add end-to-end tests for Flux event lifecycle and repeated turn IDs.
-- [ ] Replace separate semantic classification and hint generation with one provider-neutral request.
-- [ ] Add optional SSE streaming to the OpenAI-compatible provider and stream answer deltas to the workspace.
+- [x] Replace separate semantic classification and hint generation with one provider-neutral request (details in ADR-0016).
+- [x] Add optional SSE streaming to the OpenAI-compatible provider and stream answer deltas to the workspace (details in ADR-0016).
 - [ ] Enable eager generation only after speculative cancellation and confirmation behavior are covered by tests.
 - [ ] Add turn-level and token-level latency diagnostics.
 - [ ] Evaluate Russian DevOps interviews for transcription accuracy, question precision/recall, latency, and cost.
