@@ -818,7 +818,7 @@ func (s *AppService) StartTranscription() error {
 				SpeechFinal:result.SpeechFinal, Start:result.Start, Duration:result.Duration,
 			})
 		}
-		segment, recent, stable := detector.AddFinalSegment(result.Text, result.IsFinal)
+		segment, recent, stable := detector.AddFinalSegment(result.Text, result.IsFinal, result.Start)
 		if stable {
 			s.recordDiagnostic("transcript_segment_ready_for_classification", map[string]any{
 				"text": segment,
