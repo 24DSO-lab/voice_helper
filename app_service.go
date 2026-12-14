@@ -45,6 +45,10 @@ type AppService struct {
 	diagnosticLogger *diagnostics.Logger
 	diagnosticLogPath string
 	diagnosticLogError string
+	diagnosticSystemAudioState string
+	diagnosticMicrophoneState string
+	diagnosticSystemAudioError string
+	diagnosticMicrophoneError string
 	profileDB *sql.DB
 	profileStore *profile.SQLiteStore
 }
@@ -836,9 +840,35 @@ func (s *AppService) publishTranscriptionStatus() {
 }
 
 func (s *AppService) publishAudioStatus(snapshot audio.Snapshot) {
-	s.mu.RLock()
+	systemState := string(snapshot.System.State)
+	microphoneState := string(snapshot.Microphone.State)
+	s.mu.Lock()
 	app := s.app
-	s.mu.RUnlock()
+	logActive := s.diagnosticLogger != nil
+	audioStateChanged := logActive && (
+		systemState != s.diagnosticSystemAudioState ||
+		microphoneState != s.diagnosticMicrophoneState ||
+		snapshot.System.LastError != s.diagnosticSystemAudioError ||
+		snapshot.Microphone.LastError != s.diagnosticMicrophoneError
+	)
+	if logActive {
+		s.diagnosticSystemAudioState = systemState
+		s.diagnosticMicrophoneState = microphoneState
+		s.diagnosticSystemAudioError = snapshot.System.LastError
+		s.diagnosticMicrophoneError = snapshot.Microphone.LastError
+	}
+	s.mu.Unlock()
+	if audioStateChanged {
+		s.recordDiagnostic("audio_stream_state", map[string]any{
+			"system_state": systemState,
+			"system_error": snapshot.System.LastError,
+			"system_dropped_frames": snapshot.System.DroppedFrames,
+			"microphone_state": microphoneState,
+			"microphone_error": snapshot.Microphone.LastError,
+			"microphone_dropped_frames": snapshot.Microphone.DroppedFrames,
+			"microphone_audio_sent_to_stt": false,
+		})
+	}
 	if app != nil {
 		app.Event.Emit("audio:status", audioStatusFromSnapshot(snapshot))
 	}
