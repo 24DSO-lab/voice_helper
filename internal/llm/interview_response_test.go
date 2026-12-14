@@ -116,6 +116,28 @@ func TestStreamInterviewResponsePropagatesStreamFailure(t *testing.T) {
 	if err==nil || err.Error()!="stream failed" { t.Fatalf("error = %v",err) }
 }
 
+func TestStreamInterviewResponseExcludingPreviouslyAnsweredQuestionDoesNotLeakAnswer(t *testing.T) {
+	provider := &scriptedStreamProvider{response:"CLASSIFICATION: candidate_question\nQUESTION: Что такое Pod?\nANSWER: Pod — минимальная единица развертывания."}
+	var question, answer string
+	got, err := StreamInterviewResponseExcluding(context.Background(), provider,
+		[]Message{{Role:"user", Content:"Что такое Pod? И что такое Service?"}},
+		"Что такое Pod? И что такое Service?", []string{"Что такое Pod?"},
+		func(value string) { question = value }, func(delta string) { answer += delta })
+	if err != nil { t.Fatal(err) }
+	if got.Classification != ClassificationOtherQuestion || question != "" || answer != "" {
+		t.Fatalf("previously answered question leaked: result=%+v question=%q answer=%q", got, question, answer)
+	}
+}
+
+func TestBuildInterviewResponseMessagesIncludesExcludedQuestions(t *testing.T) {
+	messages, err := BuildInterviewResponseMessagesExcluding("Что такое Pod? И что такое Service?", nil,
+		profile.Profile{}, []string{"Что такое Pod?"})
+	if err != nil { t.Fatal(err) }
+	if !strings.Contains(messages[1].Content, "Что такое Pod?") || !strings.Contains(messages[1].Content, "Не выбирай их повторно") {
+		t.Fatalf("excluded question instructions missing: %q", messages[1].Content)
+	}
+}
+
 func TestStreamInterviewResponseRejectsQuestionFromPriorContext(t *testing.T) {
 	provider:=&scriptedStreamProvider{response:"CLASSIFICATION: candidate_question\nQUESTION: Что такое Pod?\nANSWER: Pod — минимальная единица развертывания."}
 	var question,answer string
