@@ -491,7 +491,13 @@ func (s *AppService) classifyCompletedUtterance(utterance string, recent []strin
 		current := generation == s.classificationGeneration && s.llmEnabled
 		if generation == s.classificationGeneration { s.classificationCancel = nil }
 		app := s.app
-		if current && err != nil { s.llmStatus.State = "error"; s.llmStatus.Error = "Не удалось определить тип реплики" } else if current && s.llmStatus.State == "classifying" { s.llmStatus.State = "enabled" }
+		if current && err != nil {
+			s.llmStatus.State = "error"
+			s.llmStatus.Error = "Не удалось определить тип реплики"
+			if strings.Contains(err.Error(), "empty completion") {
+				s.llmStatus.Error = "LLM-провайдер вернул пустой ответ классификатора"
+			}
+		} else if current && s.llmStatus.State == "classifying" { s.llmStatus.State = "enabled" }
 		statusAfter := s.llmStatus
 		s.mu.Unlock()
 		if app != nil { app.Event.Emit("llm:status",statusAfter) }

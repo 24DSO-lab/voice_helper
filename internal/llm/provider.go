@@ -13,3 +13,9 @@ type Message struct {
 type Provider interface {
 	Complete(ctx context.Context, messages []Message) (string, error)
 }
+
+// MaxTokenCompleter is an optional provider capability for tasks that need a
+// larger completion budget than ordinary hint generation.
+type MaxTokenCompleter interface {
+	CompleteWithMaxTokens(ctx context.Context, messages []Message, maxTokens int) (string, error)
+}

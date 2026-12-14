@@ -282,3 +282,37 @@ func TestCompleteRejectsOversizedRequestBeforeNetworkCall(t *testing.T) {
 		t.Fatalf("Complete() error = %v, want request size limit error", err)
 	}
 }
+
+
+func TestCompleteWithMaxTokensOverridesConfiguredBudget(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload chatCompletionsRequest
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Errorf("decode request: %v", err)
+			return
+		}
+		if payload.MaxTokens != classificationMaxCompletionTokens {
+			t.Errorf("max_tokens = %d, want %d", payload.MaxTokens, classificationMaxCompletionTokens)
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"{}"}}]}`))
+	}))
+	defer server.Close()
+
+	provider := testProvider(t, server, nil)
+	if _, err := provider.CompleteWithMaxTokens(context.Background(), []Message{{Role: "user", Content: "classify"}}, classificationMaxCompletionTokens); err != nil {
+		t.Fatalf("CompleteWithMaxTokens() error = %v", err)
+	}
+}
+
+func TestCompleteReportsEmptyCompletionMetadata(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":""},"finish_reason":"length"}],"usage":{"completion_tokens":128}}`))
+	}))
+	defer server.Close()
+
+	provider := testProvider(t, server, nil)
+	_, err := provider.Complete(context.Background(), []Message{{Role: "user", Content: "classify"}})
+	if err == nil || !strings.Contains(err.Error(), `finish_reason="length"`) || !strings.Contains(err.Error(), "completion_tokens=128") {
+		t.Fatalf("Complete() error = %v, want completion metadata", err)
+	}
+}
