@@ -509,6 +509,41 @@ func TestFluxSnapshotDebouncesRepeatedUpdates(t *testing.T) {
 	}
 }
 
+
+func TestFluxInvalidatedResultIsNotMarkedAsProcessed(t *testing.T) {
+	provider := &blockingHintProvider{calls: make(chan []llm.Message, 1), contexts: make(chan context.Context, 1)}
+	service := newLLMTestService(provider)
+	if err := service.EnableLLMGeneration(); err != nil { t.Fatal(err) }
+	defer service.DisableLLMGeneration()
+
+	service.mu.Lock()
+	service.fluxTurns = map[int]*fluxTurnSnapshot{
+		0: {index: 0, text: "Что такое Ingress?", lastAttemptText: "Что такое Ingress?", revision: 3},
+	}
+	service.fluxTurnOrder = []int{0}
+	service.fluxAnalysisActive = true
+	service.fluxActiveTurnIndex = 0
+	service.fluxActiveSnapshot = "Что такое Ingress?"
+	service.fluxActiveRevision = 3
+	service.mu.Unlock()
+
+	service.updateFluxTurnSnapshot(transcription.TranscriptResult{
+		Event: "Update", TurnIndex: 0, Text: "Что такое Ingress и для чего он нужен?",
+	}, nil)
+	service.finishFluxTurnAnalysis(0, "Что такое Ingress?", llm.InterviewResponse{
+		Classification: llm.ClassificationCandidateQuestion,
+		Question: "Что такое Ingress?",
+		Answer: "Устаревший ответ",
+	}, nil)
+
+	service.mu.RLock()
+	processed := len(service.fluxTurns[0].processedQuestions)
+	service.mu.RUnlock()
+	if processed != 0 {
+		t.Fatalf("invalidated question was marked processed %d times", processed)
+	}
+}
+
 func TestFluxQuestionQueueStartsOnlyOneLLMRequestAtATime(t *testing.T) {
 	provider := &blockingHintProvider{calls:make(chan []llm.Message, 2), contexts:make(chan context.Context, 2)}
 	service := newLLMTestService(provider)
