@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/24dso-lab/voice_helper/internal/audio"
+	"github.com/24dso-lab/voice_helper/internal/diagnostics"
 	"github.com/24dso-lab/voice_helper/internal/llm"
 	"github.com/24dso-lab/voice_helper/internal/profile"
 	"github.com/24dso-lab/voice_helper/internal/storage"
@@ -273,5 +275,38 @@ func TestDiagnosticMessagesRedactTruncatedCandidateProfile(t *testing.T) {
 	}
 	if !strings.Contains(content, "ВАКАНСИЯ СКРЫТА В ЛОГЕ: 4100 символов") {
 		t.Fatalf("vacancy redaction marker missing: %q", content)
+	}
+}
+
+
+func TestPublishAudioStatusLogsOnlyStateTransitions(t *testing.T) {
+	logger, err := diagnostics.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("create diagnostic logger: %v", err)
+	}
+	service := &AppService{diagnosticLogger: logger}
+	active := audio.Snapshot{
+		Running: true,
+		System: audio.StreamStatus{State: audio.StateActive, SampleRate: 48000, Channels: 2},
+		Microphone: audio.StreamStatus{State: audio.StateActive, SampleRate: 48000, Channels: 1},
+	}
+	service.publishAudioStatus(active)
+	service.publishAudioStatus(active)
+
+	failed := active
+	failed.System.State = audio.StateFailed
+	failed.System.LastError = "device disconnected"
+	service.publishAudioStatus(failed)
+	service.stopDiagnosticLog("test")
+
+	data, err := os.ReadFile(logger.Path())
+	if err != nil {
+		t.Fatalf("read diagnostic log: %v", err)
+	}
+	if got := strings.Count(string(data), `"event":"audio_stream_state"`); got != 2 {
+		t.Fatalf("audio_stream_state events = %d, want 2", got)
+	}
+	if !strings.Contains(string(data), "device disconnected") {
+		t.Fatal("audio stream error was not recorded")
 	}
 }
