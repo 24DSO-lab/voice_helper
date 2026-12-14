@@ -811,6 +811,7 @@ func (s *AppService) StartTranscription() error {
 			"start_seconds": result.Start,
 			"duration_seconds": result.Duration,
 			"end_of_turn_confidence": result.Confidence,
+			"end_of_turn_trigger": result.Trigger,
 			"speaker_identity": "unknown",
 		})
 		s.mu.RLock()
