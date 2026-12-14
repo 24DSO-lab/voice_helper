@@ -138,11 +138,10 @@ type fluxTurnSnapshot struct {
 	lastAttemptText string
 	processedQuestions []string
 	needsNextQuestion bool
-	completed bool
-}
+	}
 
 const (
-	fluxQuestionDebounce = 650 * time.Millisecond
+	fluxQuestionInitialDelay = 650 * time.Millisecond
 	fluxQuestionQueueLimit = 8
 	maxFluxSnapshotRunes = 4000
 )
@@ -637,14 +636,15 @@ func (s *AppService) updateFluxTurnSnapshot(result transcription.TranscriptResul
 	if result.Event == "EndOfTurn" { state.completed = true }
 	droppedTurn := -1
 	if len(s.fluxTurnOrder) > fluxQuestionQueueLimit {
-		oldest := s.fluxTurnOrder[0]
-		if !s.fluxAnalysisActive || oldest != s.fluxActiveTurnIndex {
-			delete(s.fluxTurns, oldest)
-			s.fluxTurnOrder = s.fluxTurnOrder[1:]
-			droppedTurn = oldest
+		for position, candidate := range s.fluxTurnOrder {
+			if s.fluxAnalysisActive && candidate == s.fluxActiveTurnIndex { continue }
+			delete(s.fluxTurns, candidate)
+			s.fluxTurnOrder = append(s.fluxTurnOrder[:position], s.fluxTurnOrder[position+1:]...)
+			droppedTurn = candidate
+			break
 		}
 	}
-	delay := fluxQuestionDebounce
+	delay := fluxQuestionInitialDelay
 	if result.Event == "EagerEndOfTurn" || result.Event == "EndOfTurn" {
 		delay = 0
 		if s.fluxAnalysisTimer != nil { s.fluxAnalysisTimer.Stop(); s.fluxAnalysisTimer = nil }
