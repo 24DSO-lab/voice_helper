@@ -334,7 +334,8 @@ func TestNemotronDisablesThinkingForStreamingAndNonStreamingRequests(t *testing.
 				if !ok || kwargs["enable_thinking"] != false {
 					t.Errorf("chat_template_kwargs = %#v, want enable_thinking=false", payload["chat_template_kwargs"])
 				}
-				if payload["stream"] != streaming {
+				gotStream, _ := payload["stream"].(bool)
+				if gotStream != streaming {
 					t.Errorf("stream = %#v, want %v", payload["stream"], streaming)
 				}
 				if streaming {
