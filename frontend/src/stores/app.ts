@@ -420,6 +420,7 @@ export const useAppStore = defineStore("app", () => {
     } catch (error) {
       transcriptionError.value = error instanceof Error ? error.message : "Не удалось запустить транскрипцию";
       await refreshTranscriptionStatus();
+      await refreshDiagnosticLogStatus();
     } finally {
       isStartingTranscription.value = false;
     }
@@ -480,8 +481,8 @@ export const useAppStore = defineStore("app", () => {
       if (transcriptionStatus.value.state !== "active" && transcriptionStatus.value.state !== "connecting") {
         await AppService.StartTranscription();
         await refreshTranscriptionStatus();
-        await refreshDiagnosticLogStatus();
       }
+      await refreshDiagnosticLogStatus();
       if (transcriptionStatus.value.state === "failed") {
         throw new Error(transcriptionError.value || "Не удалось подключить распознавание речи");
       }
@@ -505,6 +506,7 @@ export const useAppStore = defineStore("app", () => {
       try { await AppService.StopAudioCapture(); } catch { /* preserve the start error */ }
       await refreshAudioStatus();
       await refreshTranscriptionStatus();
+      await refreshDiagnosticLogStatus();
       await refreshLLMStatus();
     } finally {
       isInterviewStarting.value = false;
