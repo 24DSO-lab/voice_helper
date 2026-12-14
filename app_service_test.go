@@ -219,3 +219,37 @@ func TestAppServiceCandidateProfileCRUD(t *testing.T) {
 		t.Fatalf("candidate profile should be empty after clear: %+v", got)
 	}
 }
+
+
+func TestDiagnosticMessagesRedactCandidateProfile(t *testing.T) {
+	candidate := profile.Profile{
+		ResumeText: "Мой секретный опыт работы",
+		VacancyText: "Внутреннее описание вакансии",
+	}
+	messages := []llm.Message{
+		{Role: "system", Content: "system prompt"},
+		{Role: "user", Content: "Вопрос?\nРЕЗЮМЕ:\n" + candidate.ResumeText + "\nВАКАНСИЯ:\n" + candidate.VacancyText},
+	}
+	logged := diagnosticMessages(messages, candidate)
+	if len(logged) != 2 {
+		t.Fatalf("logged messages = %d, want 2", len(logged))
+	}
+	content := logged[1]["content"]
+	if strings.Contains(content, candidate.ResumeText) || strings.Contains(content, candidate.VacancyText) {
+		t.Fatalf("candidate profile leaked into diagnostic messages: %q", content)
+	}
+	if !strings.Contains(content, "РЕЗЮМЕ СКРЫТО В ЛОГЕ") || !strings.Contains(content, "ВАКАНСИЯ СКРЫТА В ЛОГЕ") {
+		t.Fatalf("redaction markers are missing: %q", content)
+	}
+	if !strings.Contains(content, "Вопрос?") {
+		t.Fatalf("question was removed from diagnostic request: %q", content)
+	}
+}
+
+func TestDiagnosticLogStatusBeforeSession(t *testing.T) {
+	service := &AppService{}
+	status := service.GetDiagnosticLogStatus()
+	if status.Active || status.Path != "" || status.Error != "" {
+		t.Fatalf("unexpected initial diagnostic status: %+v", status)
+	}
+}
