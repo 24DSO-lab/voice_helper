@@ -553,7 +553,8 @@ func (s *AppService) finishInterviewTurn(generation uint64, result llm.Interview
 	s.mu.Unlock()
 
 	if app != nil && err != nil {
-		// Do not leave a partial answer visible when the provider fails.
+		// Do not leave a partial answer or question visible when the provider fails.
+		app.Event.Emit("question:reset",nil)
 		app.Event.Emit("llm:hint",LLMHintEvent{Generation:generation,Reset:true,Done:true})
 	}
 	if app != nil && err == nil && result.Classification == llm.ClassificationCandidateQuestion {
