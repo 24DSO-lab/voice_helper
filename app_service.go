@@ -104,8 +104,11 @@ type LLMStatus struct {
 }
 
 type LLMHintEvent struct {
-	Question string `json:"question"`
-	Text string `json:"text"`
+	Generation uint64 `json:"generation"`
+	Question string `json:"question,omitempty"`
+	Text string `json:"text,omitempty"`
+	Reset bool `json:"reset,omitempty"`
+	Done bool `json:"done,omitempty"`
 }
 
 type CandidateProfile struct {
