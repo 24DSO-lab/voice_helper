@@ -564,7 +564,7 @@ func (s *AppService) handleCompletedTurnWithExclusions(turn string, recent, excl
 				if !current { return }
 				if currentApp != nil {
 					currentApp.Event.Emit("question:reset", nil)
-					currentApp.Event.Emit("llm:hint", LLMHintEvent{Generation:generation, Reset:true})
+					currentApp.Event.Emit("llm:hint", LLMHintEvent{Generation:generation, Question:value, Reset:true})
 				}
 				event := QuestionEvent{Source:"system",Text:value,Reason:"llm_semantic_classifier"}
 				if currentApp != nil { currentApp.Event.Emit("question:detected",event) }
