@@ -45,6 +45,7 @@ type TranscriptResult struct {
 	Event       string
 	TurnIndex   int
 	Confidence  float64
+	Trigger     string
 }
 
 // DeepgramConnection is a low-level Flux v2 WebSocket transport.
@@ -188,6 +189,7 @@ func parseDeepgramResult(payload []byte) (TranscriptResult, bool, error) {
 		AudioWindowStart    float64 `json:"audio_window_start"`
 		AudioWindowEnd      float64 `json:"audio_window_end"`
 		EndOfTurnConfidence float64 `json:"end_of_turn_confidence"`
+		Trigger             string  `json:"trigger"`
 		Code                string  `json:"code"`
 		Description         string  `json:"description"`
 	}
@@ -208,6 +210,7 @@ func parseDeepgramResult(payload []byte) (TranscriptResult, bool, error) {
 			Event: message.Event,
 			TurnIndex: message.TurnIndex,
 			Confidence: message.EndOfTurnConfidence,
+			Trigger: message.Trigger,
 		}, true, nil
 	case "Error":
 		return TranscriptResult{}, false, fmt.Errorf("Deepgram Flux error %s: %s", message.Code, message.Description)
