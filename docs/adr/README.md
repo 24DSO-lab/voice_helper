@@ -57,6 +57,7 @@ Status describes the current state of the decision and its implementation. Use t
 | [0015](0015-flux-conversational-stt-pipeline.md) | Use Flux conversational STT and a single streaming response pipeline | In Progress |
 | [0016](0016-single-call-streaming-llm-responses.md) | Combine turn classification and answer generation in one streaming LLM request | In Progress |
 | [0017](0017-early-flux-question-detection-and-queue.md) | Detect questions from cumulative Flux updates and queue them sequentially | Accepted |
+| [0018](0018-screen-capture-protection.md) | Exclude the application window from supported screen-capture paths using Wails content protection | In Progress |
 
 ## ADR template
 
