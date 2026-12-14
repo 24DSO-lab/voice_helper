@@ -776,7 +776,11 @@ func (s *AppService) finishFluxTurnAnalysis(index int, snapshot string, result l
 			}
 		}
 	}
-	if needsNext { s.scheduleFluxAnalysisLocked(fluxQuestionFollowUpDelay) }
+	if needsNext {
+		delay := fluxQuestionFollowUpDelay
+		if snapshotChanged { delay = fluxQuestionInitialDelay }
+		s.scheduleFluxAnalysisLocked(delay)
+	}
 	s.mu.Unlock()
 
 	fields := map[string]any{
