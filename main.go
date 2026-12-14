@@ -4,6 +4,7 @@ import (
 	"embed"
 	"log"
 
+	"github.com/24dso-lab/voice_helper/internal/providersettings"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -27,13 +28,19 @@ func main() {
 
 	service.app = app
 
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
+	settings, _, settingsErr := providersettings.Load()
+	if settingsErr != nil {
+		log.Printf("load window settings: %v", settingsErr)
+	}
+	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "Voice Helper",
 		Width:            1180,
 		Height:           780,
 		BackgroundColour: application.NewRGB(12, 16, 24),
 		URL:              "/",
+		ContentProtectionEnabled: settings.ContentProtectionEnabled,
 	})
+	service.window = window
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
