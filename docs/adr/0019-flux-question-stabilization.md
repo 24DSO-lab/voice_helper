@@ -1,6 +1,6 @@
 # ADR-0019: Stabilize Flux snapshots before publishing interview answers
 
-- **Status:** Accepted
+- **Status:** Superseded
 - **Date:** 2026-12-14
 - **Deciders:** Project maintainers
 - **Related:** [ADR-0016](0016-single-call-streaming-llm-responses.md), [ADR-0017](0017-early-flux-question-detection-and-queue.md)
@@ -41,3 +41,8 @@ Flux emits cumulative transcript snapshots while a person is speaking. The early
 ## Verification
 
 Not yet verified. CI and a Windows interview test are required.
+
+
+## Superseded
+
+The implementation was rolled back after real-world testing showed a severe regression: only the first question was handled reliably and subsequent questions stopped being surfaced. The next design must preserve queue progress and must not invalidate the global LLM generation for every transcript revision. See ADR-0020.
