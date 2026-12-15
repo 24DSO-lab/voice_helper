@@ -58,7 +58,8 @@ Status describes the current state of the decision and its implementation. Use t
 | [0016](0016-single-call-streaming-llm-responses.md) | Combine turn classification and answer generation in one streaming LLM request | In Progress |
 | [0017](0017-early-flux-question-detection-and-queue.md) | Detect questions from cumulative Flux updates and queue them sequentially | Accepted |
 | [0018](0018-screen-capture-protection.md) | Exclude the application window from supported screen-capture paths using Wails content protection | In Progress |
-| [0019](0019-flux-question-stabilization.md) | Stabilize Flux transcript snapshots before classifying and publishing interview answers | Accepted |
+| [0019](0019-flux-question-stabilization.md) | Stabilize Flux transcript snapshots before classifying and publishing interview answers | Superseded by ADR-0020 |
+| [0020](0020-defer-flux-stabilization.md) | Defer silence-based stabilization until it can preserve question-queue progress | Accepted |
 
 ## ADR template
 
