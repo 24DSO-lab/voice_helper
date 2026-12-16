@@ -110,9 +110,13 @@ func StreamInterviewResponseExcluding(ctx context.Context, provider Provider, me
 
 	turn = strings.TrimSpace(turn)
 	if turn == "" { return InterviewResponse{}, errors.New("interview turn is required") }
-	parser := &interviewResponseParser{currentTurn:turn, excludedQuestions:append([]string(nil), excludedQuestions...), onQuestion:onQuestion, onAnswerDelta:onAnswerDelta}
+	// Once the question is rejected the rest of the answer is useless, and the
+	// single LLM slot is busy until the stream ends. Abort the request early.
+	streamCtx, cancelStream := context.WithCancel(ctx)
+	defer cancelStream()
+	parser := &interviewResponseParser{currentTurn:turn, excludedQuestions:append([]string(nil), excludedQuestions...), onQuestion:onQuestion, onAnswerDelta:onAnswerDelta, onInvalid:cancelStream}
 	if streaming, ok := provider.(StreamCompleter); ok {
-		if err := streaming.StreamComplete(ctx, messages, parser.add); err != nil {
+		if err := streaming.StreamComplete(streamCtx, messages, parser.add); err != nil && !(parser.invalidQuestion && ctx.Err() == nil) {
 			return InterviewResponse{}, err
 		}
 	} else {
@@ -187,6 +191,7 @@ type interviewResponseParser struct {
 	invalidQuestion bool
 	invalidReason string
 	excludedQuestions []string
+	onInvalid func()
 }
 
 func (p *interviewResponseParser) isExcluded(question string) bool {
@@ -222,11 +227,13 @@ func (p *interviewResponseParser) add(delta string) {
 		if p.question == "" || !ContainsNormalized(p.currentTurn, p.question) {
 			p.invalidQuestion = true
 			p.invalidReason = rejectNotInTurn
+			if p.onInvalid != nil { p.onInvalid() }
 			return
 		}
 		if p.isExcluded(p.question) {
 			p.invalidQuestion = true
 			p.invalidReason = rejectAlreadyProcessed
+			if p.onInvalid != nil { p.onInvalid() }
 			return
 		}
 		if p.onQuestion != nil {

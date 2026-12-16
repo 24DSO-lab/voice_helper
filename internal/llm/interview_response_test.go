@@ -183,3 +183,35 @@ func TestBuildInterviewResponseMessagesPutsContextInChronologicalOrder(t *testin
 	if i<0 || !(i<j && j<k) { t.Fatalf("context is not oldest-first: %q",c) }
 	if !strings.Contains(messages[0].Content,"ТЕКУЩЕГО накопленного фрагмента") { t.Fatal("system prompt must restrict QUESTION to the current fragment") }
 }
+
+type abortAwareProvider struct {
+	chunks []string
+	sent int
+}
+func (p *abortAwareProvider) Complete(context.Context,[]Message)(string,error){ return "",errors.New("unexpected Complete") }
+func (p *abortAwareProvider) StreamComplete(ctx context.Context,_ []Message,onDelta func(string)) error {
+	for _,chunk:=range p.chunks {
+		if err:=ctx.Err(); err!=nil { return err }
+		p.sent++
+		onDelta(chunk)
+	}
+	return nil
+}
+
+func TestStreamInterviewResponseAbortsStreamWhenQuestionIsRejected(t *testing.T) {
+	chunks:=[]string{"CLASSIFICATION: candidate_question\n","QUESTION: Что такое Pod?\n","ANSWER: Pod — ","минимальная единица ","развертывания. ","Он содержит контейнеры."}
+	provider:=&abortAwareProvider{chunks:chunks}
+	got,err:=StreamInterviewResponseExcluding(context.Background(),provider,[]Message{{Role:"user",Content:"turn"}},
+		"Что такое Pod?",[]string{"Что такое Pod?"},nil,nil)
+	if err!=nil { t.Fatalf("early abort must not be reported as an error: %v",err) }
+	if got.Classification!=ClassificationOtherQuestion || got.RejectReason!=rejectAlreadyProcessed { t.Fatalf("unexpected result: %+v",got) }
+	if provider.sent>=len(chunks) { t.Fatalf("stream was not aborted: %d of %d chunks consumed",provider.sent,len(chunks)) }
+}
+
+func TestStreamInterviewResponseStillReportsCallerCancellation(t *testing.T) {
+	ctx,cancel:=context.WithCancel(context.Background())
+	cancel()
+	provider:=&abortAwareProvider{chunks:[]string{"CLASSIFICATION: statement"}}
+	_,err:=StreamInterviewResponse(ctx,provider,[]Message{{Role:"user",Content:"turn"}},"turn",nil,nil)
+	if !errors.Is(err,context.Canceled) { t.Fatalf("error = %v, want context.Canceled",err) }
+}

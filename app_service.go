@@ -140,12 +140,18 @@ type fluxTurnSnapshot struct {
 	processedQuestions []string
 	needsNextQuestion bool
 	revision uint64
+	// notBefore is the earliest moment this turn may be analysed. It is moved
+	// only by this turn's own changes, so a long turn cannot starve older ones.
+	notBefore time.Time
 	}
 
 const (
 	// Debounce snapshots so short pauses and transcript revisions do not trigger answers.
 	fluxQuestionInitialDelay = 1800 * time.Millisecond
-	fluxQuestionFollowUpDelay = 1200 * time.Millisecond
+	fluxQuestionFollowUpDelay = 400 * time.Millisecond
+	// A follow-up pass looks for another question after an answered one. It is
+	// skipped when fewer than this many tokens follow the answered question.
+	fluxFollowUpMinTokens = 4
 	fluxQuestionEndOfTurnDelay = 500 * time.Millisecond
 	fluxQuestionQueueLimit = 8
 	maxFluxSnapshotRunes = 4000
@@ -662,11 +668,12 @@ func (s *AppService) updateFluxTurnSnapshot(result transcription.TranscriptResul
 	if result.Event == "EndOfTurn" { delay = fluxQuestionEndOfTurnDelay }
 	active := s.fluxAnalysisActive
 	// Flux sends Update about every 250 ms even when the text has not changed, so
-	// only a real text change or a turn-level event restarts the quiet window.
-	// Restarting on every Update means the window never elapses mid-turn.
-	if !active && (snapshotChanged || result.Event != "Update") {
-		if s.fluxAnalysisTimer != nil { s.fluxAnalysisTimer.Stop(); s.fluxAnalysisTimer = nil }
-		s.scheduleFluxAnalysisLocked(delay)
+	// only a real text change or a turn-level event restarts this turn's quiet
+	// window. The window belongs to the turn: changes in the current turn must not
+	// postpone analysis of older turns that have already gone quiet.
+	if snapshotChanged || result.Event != "Update" {
+		state.notBefore = time.Now().Add(delay)
+		if !active { s.armFluxAnalysisTimerLocked() }
 	}
 	s.mu.Unlock()
 	if cancel != nil { cancel() }
@@ -694,6 +701,27 @@ func boundFluxSnapshot(value string) string {
 	runes := []rune(strings.TrimSpace(value))
 	if len(runes) > maxFluxSnapshotRunes { runes = runes[len(runes)-maxFluxSnapshotRunes:] }
 	return string(runes)
+}
+
+// armFluxAnalysisTimerLocked schedules processNextFluxTurn for the earliest
+// moment at which any turn with pending work may be analysed.
+func (s *AppService) armFluxAnalysisTimerLocked() {
+	if s.fluxAnalysisActive || !s.llmEnabled { return }
+	var earliest time.Time
+	found := false
+	for _, index := range s.fluxTurnOrder {
+		state := s.fluxTurns[index]
+		if state == nil || state.text == "" { continue }
+		if state.text == state.lastAttemptText && !state.needsNextQuestion { continue }
+		notBefore := state.notBefore
+		if notBefore.IsZero() { notBefore = time.Now().Add(fluxQuestionFollowUpDelay) }
+		if !found || notBefore.Before(earliest) { earliest = notBefore; found = true }
+	}
+	if !found { return }
+	if s.fluxAnalysisTimer != nil { s.fluxAnalysisTimer.Stop(); s.fluxAnalysisTimer = nil }
+	delay := time.Until(earliest)
+	if delay < 0 { delay = 0 }
+	s.fluxAnalysisTimer = time.AfterFunc(delay, s.processNextFluxTurn)
 }
 
 func (s *AppService) scheduleFluxAnalysisLocked(delay time.Duration) {
@@ -766,7 +794,10 @@ func (s *AppService) finishFluxTurnAnalysis(index int, snapshot string, result l
 			}
 			if !alreadyProcessed {
 				state.processedQuestions = append(state.processedQuestions, result.Question)
-				state.needsNextQuestion = true
+				// Look for another question only if text follows this one.
+				if remaining := llm.TokensAfterQuestion(snapshot, result.Question); remaining < 0 || remaining >= fluxFollowUpMinTokens {
+					state.needsNextQuestion = true
+				}
 			}
 		}
 		needsNext = state.needsNextQuestion || snapshotChanged
@@ -782,9 +813,10 @@ func (s *AppService) finishFluxTurnAnalysis(index int, snapshot string, result l
 		}
 	}
 	if needsNext {
-		delay := fluxQuestionFollowUpDelay
-		if snapshotChanged { delay = fluxQuestionInitialDelay }
-		s.scheduleFluxAnalysisLocked(delay)
+		if state != nil && state.needsNextQuestion {
+			if at := time.Now().Add(fluxQuestionFollowUpDelay); at.After(state.notBefore) { state.notBefore = at }
+		}
+		s.armFluxAnalysisTimerLocked()
 	}
 	s.mu.Unlock()
 

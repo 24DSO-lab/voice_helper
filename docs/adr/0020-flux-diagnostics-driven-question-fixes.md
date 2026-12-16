@@ -16,6 +16,8 @@ A 309-second diagnostic session (11 Flux turns, 11 LLM requests) showed:
 - The previous-context block was written newest-first.
 - The raw model output was not logged, so rejected requests could not be diagnosed.
 
+A second session (42 requests, 28 turns, 522 s) showed that answers were slow because of queueing, not model latency (median first token 0.75 s): the median time from the end of a turn to the displayed question was 13.6 s, up to 49 s. Text changes arrive about 2.4 times per second, so a single global quiet window almost never elapsed (22 gaps of 1.8 s or more in 522 s). A pending follow-up pass for an older turn waited 82 s while the next turn was being spoken. Only 1 of 14 follow-up passes found another question, and 61 s of 87 s of LLM time went to requests that produced no answer. Several of these were rejected only after the model had written a full answer (up to 9.9 s).
+
 ## Decision
 
 1. Restart the quiet window only when the snapshot text changes or the event is not `Update`.
@@ -24,6 +26,9 @@ A 309-second diagnostic session (11 Flux turns, 11 LLM requests) showed:
 4. Treat a question as already processed if it equals, extends, or is a truncation of a processed question (`SameQuestion`).
 5. Write the context block oldest-first and tell the model that `QUESTION` must quote the current fragment only and that the candidate's own speech is not a question to the candidate.
 6. Log `reject_reason` and, for rejected or failed requests, the raw model output.
+7. Keep the quiet window per turn (`notBefore`) and arm one timer for the earliest pending turn, so changes in the current turn do not postpone older turns.
+8. Run the follow-up pass only if at least four tokens follow the answered question, and after 400 ms instead of 1.2 s.
+9. Abort the streaming request as soon as the extracted question is rejected.
 
 ## Consequences
 
@@ -49,6 +54,7 @@ A 309-second diagnostic session (11 Flux turns, 11 LLM requests) showed:
 - [x] `SameQuestion` deduplication.
 - [x] Chronological context and prompt clarification.
 - [x] Raw output and reject reason in the diagnostic log.
+- [x] Per-turn quiet window, conditional follow-up pass, early abort of rejected streams.
 - [ ] Completed-sentence gating and tail-only analysis.
 
 ## Acceptance criteria
@@ -56,6 +62,7 @@ A 309-second diagnostic session (11 Flux turns, 11 LLM requests) showed:
 - [ ] No "Не удалось обработать речевой ход" for questions rejected as not in the current turn.
 - [ ] Analyses start before `EndOfTurn` in turns longer than the quiet window.
 - [ ] A truncated and an extended form of one question produce one answer.
+- [ ] Median time from the end of a turn to the displayed question is below 4 s in a conversation with short turns.
 
 ## Verification
 

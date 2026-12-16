@@ -67,3 +67,26 @@ func CommittedPrefix(s string) string {
 	}
 	return ""
 }
+
+// TokensAfterQuestion returns how many tokens of turn follow the first
+// occurrence of question, or -1 if the question is not found. A small number
+// means the turn has nothing left that could contain another question.
+func TokensAfterQuestion(turn, question string) int {
+	tt, tq := normalizeTokens(turn), normalizeTokens(question)
+	if len(tq) == 0 {
+		return -1
+	}
+	for i := 0; i+len(tq) <= len(tt); i++ {
+		match := true
+		for j := range tq {
+			if tt[i+j] != tq[j] {
+				match = false
+				break
+			}
+		}
+		if match {
+			return len(tt) - (i + len(tq))
+		}
+	}
+	return -1
+}

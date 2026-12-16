@@ -44,3 +44,17 @@ func TestCommittedPrefix(t *testing.T) {
 		t.Fatal("no terminator -> empty")
 	}
 }
+
+func TestTokensAfterQuestion(t *testing.T) {
+	turn := "Смотри, ну, что ты можешь ответить?"
+	if got := TokensAfterQuestion(turn, "что ты можешь ответить?"); got != 0 {
+		t.Fatalf("question at the end: got %d, want 0", got)
+	}
+	turn = "Расскажи про лимиты, что это, зачем. Потом ещё скажи, а что с ними делает планировщик?"
+	if got := TokensAfterQuestion(turn, "расскажи про лимиты, что это, зачем"); got < 8 {
+		t.Fatalf("text after the first question: got %d, want >= 8", got)
+	}
+	if got := TokensAfterQuestion(turn, "совсем другой вопрос"); got != -1 {
+		t.Fatalf("absent question: got %d, want -1", got)
+	}
+}
