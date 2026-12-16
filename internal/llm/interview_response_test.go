@@ -138,11 +138,48 @@ func TestBuildInterviewResponseMessagesIncludesExcludedQuestions(t *testing.T) {
 	}
 }
 
-func TestStreamInterviewResponseRejectsQuestionFromPriorContext(t *testing.T) {
+func TestStreamInterviewResponseTreatsQuestionFromPriorContextAsStatement(t *testing.T) {
 	provider:=&scriptedStreamProvider{response:"CLASSIFICATION: candidate_question\nQUESTION: Что такое Pod?\nANSWER: Pod — минимальная единица развертывания."}
 	var question,answer string
-	_,err:=StreamInterviewResponse(context.Background(),provider,[]Message{{Role:"user",Content:"turn"}},"Следующий вопрос вытекает из предыдущего.",
+	got,err:=StreamInterviewResponse(context.Background(),provider,[]Message{{Role:"user",Content:"turn"}},"Следующий вопрос вытекает из предыдущего.",
 		func(value string){question=value},func(delta string){answer+=delta})
-	if err==nil || !strings.Contains(err.Error(),"not present in the current turn") { t.Fatalf("error = %v, want current-turn validation",err) }
+	if err!=nil { t.Fatalf("out-of-turn question must not be a provider error: %v",err) }
+	if got.Classification!=ClassificationStatement || got.RejectReason!=rejectNotInTurn || got.Raw=="" { t.Fatalf("unexpected result: %+v",got) }
 	if question!="" || answer!="" { t.Fatalf("prior-context question leaked: question=%q answer=%q",question,answer) }
+}
+
+func TestStreamInterviewResponseAcceptsQuotedQuestionWithDifferentCaseAndPunctuation(t *testing.T) {
+	provider:=&scriptedStreamProvider{response:"CLASSIFICATION: candidate_question\nQUESTION: Расскажите про Event Loop в Node.js?\nANSWER: Event loop обрабатывает очередь событий."}
+	var answer string
+	got,err:=StreamInterviewResponse(context.Background(),provider,[]Message{{Role:"user",Content:"turn"}},
+		"Ну давайте начнём. расскажите про event loop в node js",nil,func(delta string){answer+=delta})
+	if err!=nil { t.Fatal(err) }
+	if got.Classification!=ClassificationCandidateQuestion || answer!=got.Answer || answer=="" { t.Fatalf("unexpected result: %+v answer=%q",got,answer) }
+}
+
+func TestStreamInterviewResponseSuppressesExtendedVersionOfAnsweredQuestion(t *testing.T) {
+	provider:=&scriptedStreamProvider{response:"CLASSIFICATION: candidate_question\nQUESTION: Расскажи, в чём разница между горутинами и потоками?\nANSWER: Горутины легче потоков."}
+	var question,answer string
+	got,err:=StreamInterviewResponseExcluding(context.Background(),provider,[]Message{{Role:"user",Content:"turn"}},
+		"Расскажи, в чём разница между горутинами и потоками?",[]string{"Расскажи, в чём разница между горутинами и"},
+		func(value string){question=value},func(delta string){answer+=delta})
+	if err!=nil { t.Fatal(err) }
+	if got.Classification!=ClassificationOtherQuestion || got.RejectReason!=rejectAlreadyProcessed || question!="" || answer!="" {
+		t.Fatalf("extended question produced a second answer: %+v question=%q answer=%q",got,question,answer)
+	}
+}
+
+func TestStreamInterviewResponseMalformedOutputKeepsRawForDiagnostics(t *testing.T) {
+	provider:=&scriptedStreamProvider{response:"что-то не по протоколу"}
+	got,err:=StreamInterviewResponse(context.Background(),provider,[]Message{{Role:"user",Content:"turn"}},"turn",nil,nil)
+	if err==nil || got.Raw!="что-то не по протоколу" { t.Fatalf("err=%v got=%+v",err,got) }
+}
+
+func TestBuildInterviewResponseMessagesPutsContextInChronologicalOrder(t *testing.T) {
+	messages,err:=BuildInterviewResponseMessages("Текущий вопрос?",[]string{"самая старая","средняя","самая новая"},profile.Profile{})
+	if err!=nil { t.Fatal(err) }
+	c:=messages[1].Content
+	i,j,k:=strings.Index(c,"самая старая"),strings.Index(c,"средняя"),strings.Index(c,"самая новая")
+	if i<0 || !(i<j && j<k) { t.Fatalf("context is not oldest-first: %q",c) }
+	if !strings.Contains(messages[0].Content,"ТЕКУЩЕГО накопленного фрагмента") { t.Fatal("system prompt must restrict QUESTION to the current fragment") }
 }

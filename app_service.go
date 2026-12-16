@@ -601,6 +601,8 @@ func (s *AppService) handleCompletedTurnWithExclusions(turn string, recent, excl
 			"question":result.Question,"answer_chars":len([]rune(result.Answer)),
 		}
 		if requestErr != nil { fields["error"] = requestErr.Error() }
+		if result.RejectReason != "" { fields["reject_reason"] = result.RejectReason }
+		if requestErr != nil || result.RejectReason != "" { fields["raw"] = result.Raw }
 		s.recordDiagnostic("llm_interview_turn_request_finished",fields)
 		if requestErr == nil {
 			s.recordDiagnostic("question_detection",map[string]any{
@@ -659,7 +661,10 @@ func (s *AppService) updateFluxTurnSnapshot(result transcription.TranscriptResul
 	delay := fluxQuestionInitialDelay
 	if result.Event == "EndOfTurn" { delay = fluxQuestionEndOfTurnDelay }
 	active := s.fluxAnalysisActive
-	if !active {
+	// Flux sends Update about every 250 ms even when the text has not changed, so
+	// only a real text change or a turn-level event restarts the quiet window.
+	// Restarting on every Update means the window never elapses mid-turn.
+	if !active && (snapshotChanged || result.Event != "Update") {
 		if s.fluxAnalysisTimer != nil { s.fluxAnalysisTimer.Stop(); s.fluxAnalysisTimer = nil }
 		s.scheduleFluxAnalysisLocked(delay)
 	}
@@ -757,7 +762,7 @@ func (s *AppService) finishFluxTurnAnalysis(index int, snapshot string, result l
 			key := normalizeFluxQuestion(result.Question)
 			alreadyProcessed := false
 			for _, existing := range state.processedQuestions {
-				if normalizeFluxQuestion(existing) == key { alreadyProcessed = true; break }
+				if normalizeFluxQuestion(existing) == key || llm.SameQuestion(existing, result.Question) { alreadyProcessed = true; break }
 			}
 			if !alreadyProcessed {
 				state.processedQuestions = append(state.processedQuestions, result.Question)

@@ -59,6 +59,7 @@ Status describes the current state of the decision and its implementation. Use t
 | [0017](0017-early-flux-question-detection-and-queue.md) | Detect questions from cumulative Flux updates and queue them sequentially | Accepted |
 | [0018](0018-screen-capture-protection.md) | Exclude the application window from supported screen-capture paths using Wails content protection | In Progress |
 | [0019](0019-flux-question-stabilization.md) | Stabilize Flux transcript snapshots before classifying and publishing interview answers | Accepted |
+| [0020](0020-flux-diagnostics-driven-question-fixes.md) | Fix Flux question detection found in real session logs | In Progress |
 
 ## ADR template
 

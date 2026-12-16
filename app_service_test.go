@@ -612,3 +612,30 @@ func TestFluxQuestionQueueAdvancesToNextTurnAfterCurrentTurnIsExhausted(t *testi
 		t.Fatal("stopping LLM did not cancel the second queued request")
 	}
 }
+
+func TestFluxUnchangedUpdateDoesNotRestartDebounceTimer(t *testing.T) {
+	provider := &blockingHintProvider{calls: make(chan []llm.Message, 1), contexts: make(chan context.Context, 1)}
+	service := newLLMTestService(provider)
+	if err := service.EnableLLMGeneration(); err != nil { t.Fatal(err) }
+	defer service.DisableLLMGeneration()
+
+	update := transcription.TranscriptResult{Event: "Update", TurnIndex: 0, Text: "Что такое Ingress?"}
+	service.updateFluxTurnSnapshot(update, nil)
+	service.mu.RLock()
+	first := service.fluxAnalysisTimer
+	service.mu.RUnlock()
+	if first == nil { t.Fatal("initial analysis timer was not scheduled") }
+
+	// Flux repeats Update about every 250 ms with the same text.
+	service.updateFluxTurnSnapshot(update, nil)
+	service.mu.RLock()
+	second := service.fluxAnalysisTimer
+	service.mu.RUnlock()
+	if second != first { t.Fatal("an Update with unchanged text must not restart the quiet window") }
+
+	service.updateFluxTurnSnapshot(transcription.TranscriptResult{Event: "EndOfTurn", TurnIndex: 0, Text: "Что такое Ingress?"}, nil)
+	service.mu.RLock()
+	third := service.fluxAnalysisTimer
+	service.mu.RUnlock()
+	if third == nil || third == first { t.Fatal("EndOfTurn must restart the timer with the shorter settle delay") }
+}

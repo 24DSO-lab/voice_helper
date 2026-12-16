@@ -21,7 +21,16 @@ type InterviewResponse struct {
 	Classification string
 	Question string
 	Answer string
+	// Raw is the model output; RejectReason is set when a syntactically valid
+	// candidate_question was discarded. Both exist for diagnostics only.
+	Raw string
+	RejectReason string
 }
+
+const (
+	rejectNotInTurn = "question_not_in_turn"
+	rejectAlreadyProcessed = "question_already_processed"
+)
 
 // BuildInterviewResponseMessages combines question detection and answer
 // generation into one bounded provider request.
@@ -40,16 +49,21 @@ func BuildInterviewResponseMessagesExcluding(turn string, recent []string, candi
 		return nil, errors.New("interview turn exceeds the maximum length")
 	}
 
+	// Keep the newest items that fit the budget, but present them oldest-first.
 	var contextBuilder strings.Builder
+	var picked []string
 	remaining := maxInterviewContextRunes
 	for i := len(recent)-1; i >= 0 && remaining > 0; i-- {
 		item := strings.TrimSpace(recent[i])
 		if item == "" { continue }
 		runes := []rune(item)
 		if len(runes) > remaining { runes = runes[len(runes)-remaining:] }
-		contextBuilder.WriteString(string(runes))
-		contextBuilder.WriteByte('\n')
+		picked = append(picked, string(runes))
 		remaining -= len(runes)
+	}
+	for i := len(picked)-1; i >= 0; i-- {
+		contextBuilder.WriteString(picked[i])
+		contextBuilder.WriteByte('\n')
 	}
 
 	resume := truncateRunes(strings.TrimSpace(candidate.ResumeText), maxResumeContextRunes)
@@ -57,6 +71,7 @@ func BuildInterviewResponseMessagesExcluding(turn string, recent []string, candi
 
 	system := "Ты — семантический помощник кандидата на техническом собеседовании. " +
 		"Определи, требует ли текущий накопленный фрагмент системного аудио ответа кандидата. Фрагмент может быть неполным; не классифицируй его как candidate_question, пока смысл вопроса не ясен. candidate_question — интервьюер просит кандидата объяснить, рассказать, решить задачу или привести пример; просьба может быть без вопросительного знака. Если вопросов несколько, выбирай самый ранний ещё не обработанный вопрос, требующий ответа кандидата. " +
+		"QUESTION — дословная цитата только из ТЕКУЩЕГО накопленного фрагмента. Вопросы из предыдущего контекста не извлекай; реплики самого кандидата (его ответы и встречные вопросы) не считаются вопросом к кандидату — для них верни CLASSIFICATION: statement. " +
 		"other_question — риторический вопрос или вопрос, не требующий ответа кандидата. statement — утверждение, ответ кандидата или служебная реплика. uncertain — недостаточно контекста. " +
 		"Если это не candidate_question, верни только строку CLASSIFICATION: <other_question|statement|uncertain>. " +
 		"Если это candidate_question, верни строго три строки-заголовка в указанном порядке: CLASSIFICATION: candidate_question, QUESTION: <дословная цитата вопроса>, ANSWER: <краткий ответ на русском в 2–4 предложениях>. " +
@@ -95,11 +110,7 @@ func StreamInterviewResponseExcluding(ctx context.Context, provider Provider, me
 
 	turn = strings.TrimSpace(turn)
 	if turn == "" { return InterviewResponse{}, errors.New("interview turn is required") }
-	excluded := make(map[string]bool, len(excludedQuestions))
-	for _, question := range excludedQuestions {
-		if key := normalizeInterviewQuestion(question); key != "" { excluded[key] = true }
-	}
-	parser := &interviewResponseParser{currentTurn:turn, excludedQuestions:excluded, onQuestion:onQuestion, onAnswerDelta:onAnswerDelta}
+	parser := &interviewResponseParser{currentTurn:turn, excludedQuestions:append([]string(nil), excludedQuestions...), onQuestion:onQuestion, onAnswerDelta:onAnswerDelta}
 	if streaming, ok := provider.(StreamCompleter); ok {
 		if err := streaming.StreamComplete(ctx, messages, parser.add); err != nil {
 			return InterviewResponse{}, err
@@ -109,17 +120,22 @@ func StreamInterviewResponseExcluding(ctx context.Context, provider Provider, me
 		if err != nil { return InterviewResponse{}, err }
 		parser.add(raw)
 	}
+	raw := parser.raw.String()
 	if parser.invalidQuestion {
-		if parser.invalidReason == "extracted question was already processed" {
-			return InterviewResponse{Classification:ClassificationOtherQuestion}, nil
+		// A question that is not in the current fragment (typically one taken from
+		// the context) is a correct rejection, not a provider failure.
+		if parser.invalidReason == rejectAlreadyProcessed {
+			return InterviewResponse{Classification:ClassificationOtherQuestion, Raw:raw, RejectReason:rejectAlreadyProcessed}, nil
 		}
-		if parser.invalidReason != "" { return InterviewResponse{}, errors.New(parser.invalidReason) }
-		return InterviewResponse{}, errors.New("extracted question is not present in the current turn")
+		return InterviewResponse{Classification:ClassificationStatement, Raw:raw, RejectReason:rejectNotInTurn}, nil
 	}
-	result, err := ParseInterviewResponse(parser.raw.String())
-	if err != nil { return InterviewResponse{}, err }
+	result, err := ParseInterviewResponse(raw)
+	if err != nil { return InterviewResponse{Raw:raw}, err }
+	result.Raw = raw
 	if result.Classification == ClassificationCandidateQuestion {
-		if !strings.Contains(turn, result.Question) { return InterviewResponse{}, errors.New("extracted question is not present in the current turn") }
+		if !ContainsNormalized(turn, result.Question) {
+			return InterviewResponse{Classification:ClassificationStatement, Raw:raw, RejectReason:rejectNotInTurn}, nil
+		}
 		if parser.question != result.Question && onQuestion != nil { onQuestion(result.Question) }
 		if parser.emittedAnswer != result.Answer && onAnswerDelta != nil && strings.HasPrefix(result.Answer, parser.emittedAnswer) {
 			onAnswerDelta(result.Answer[len(parser.emittedAnswer):])
@@ -170,7 +186,16 @@ type interviewResponseParser struct {
 	emittedAnswer string
 	invalidQuestion bool
 	invalidReason string
-	excludedQuestions map[string]bool
+	excludedQuestions []string
+}
+
+func (p *interviewResponseParser) isExcluded(question string) bool {
+	key := normalizeInterviewQuestion(question)
+	for _, excluded := range p.excludedQuestions {
+		if key != "" && key == normalizeInterviewQuestion(excluded) { return true }
+		if SameQuestion(excluded, question) { return true }
+	}
+	return false
 }
 
 func (p *interviewResponseParser) add(delta string) {
@@ -194,14 +219,14 @@ func (p *interviewResponseParser) add(delta string) {
 		line := strings.TrimSpace(raw[lineStart+1 : lineStart+1+lineEnd])
 		if !strings.HasPrefix(line, "QUESTION: ") { return }
 		p.question = strings.TrimSpace(strings.TrimPrefix(line, "QUESTION: "))
-		if p.question == "" || !strings.Contains(p.currentTurn, p.question) {
+		if p.question == "" || !ContainsNormalized(p.currentTurn, p.question) {
 			p.invalidQuestion = true
-			p.invalidReason = "extracted question is not present in the current turn"
+			p.invalidReason = rejectNotInTurn
 			return
 		}
-		if p.excludedQuestions[normalizeInterviewQuestion(p.question)] {
+		if p.isExcluded(p.question) {
 			p.invalidQuestion = true
-			p.invalidReason = "extracted question was already processed"
+			p.invalidReason = rejectAlreadyProcessed
 			return
 		}
 		if p.onQuestion != nil {
